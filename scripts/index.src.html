@@ -44,8 +44,7 @@ button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:
 .way i,.rose i{border-radius:50%;background:var(--ring);-webkit-mask:radial-gradient(closest-side,transparent 52%,#000 56%);mask:radial-gradient(closest-side,transparent 52%,#000 56%)}
 .way i{width:1.9rem;height:1.9rem}
 .way[aria-pressed="true"]{background:var(--ink);color:var(--body-bg);border-color:var(--ink)}
-.legend.key{display:flex;align-items:center;gap:1.2rem;padding:1rem 1.2rem}
-@media (max-width:899px){#legend:has(+#legFace:not([hidden])) #legElev p{display:none}}
+.legend.key{width:auto;padding:.4rem;border-radius:50%}
 .rose{position:relative;flex:none;width:6.8rem;height:6.8rem}
 .rose i{position:absolute;inset:1.2rem}
 .rose b{position:absolute;left:50%;top:50%;width:1.4rem;margin:-.7rem;text-align:center;font-size:1.2rem;line-height:1.4rem;font-weight:500;color:var(--ink)}
@@ -57,8 +56,6 @@ button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:
 .legend{width:20rem;box-sizing:content-box;padding:1rem 1.2rem;border-radius:1.2rem}
 .ramp{height:.8rem;border-radius:200rem;border:1px solid var(--border-white)}
 .ticks{display:flex;justify-content:space-between;margin-top:.4rem;font-size:1.2rem;line-height:1.3;font-variant-numeric:tabular-nums;color:var(--txt-gray)}
-.legend p{margin:.6rem 0 0;font-size:1.2rem;line-height:1.3;letter-spacing:.012em;color:var(--txt-gray)}
-.legend p:first-child{margin:0}
 .lbl{display:flex;flex-direction:column;align-items:center;pointer-events:none;white-space:nowrap}
 .lbl span{padding:.3rem .8rem;border-radius:200rem;font-size:1.2rem;line-height:1.3;letter-spacing:.012em}
 .lbl::after{content:"";order:1;width:1px;height:1.2rem;background:var(--ink)}
@@ -114,16 +111,13 @@ button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:
   </div>
   <div class="ground">
   <div class="legend glass" id="legend" hidden>
-    <div id="legElev">
+    <div>
       <div class="ramp" id="ramp" aria-hidden="true"></div>
       <div class="ticks"><span>600 m</span><span>1,400</span><span>2,200</span><span>3,000</span></div>
-      <p>Contours every 100 m, heavier at each 500. At the resorts every 10 m, from the laser scan.</p>
     </div>
-    <p id="legBare">Aerial photo with no snow, from the valley floor to the main ridge and at all ten resorts. The mountains around stay in winter.</p>
   </div>
   <div class="legend key glass" id="legFace" hidden>
     <div class="rose" id="rose" aria-hidden="true"><i></i><b>N</b><b>E</b><b>S</b><b>W</b></div>
-    <p>Color shows which way a slope faces. Tap one to read it.</p>
   </div>
   </div>
 
@@ -213,7 +207,6 @@ button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:
   </div>
   <section class="modebar" id="modebar" hidden aria-live="polite">
     <div class="mb-top"><span class="mb-title" id="mbTitle"></span><span class="mb-stat" id="mbStat"></span></div>
-    <p class="mb-hint" id="mbHint"></p>
     <div class="mb-row"><button class="btn btn-ghost" id="mbUndo">Undo</button><button class="btn btn-ghost" id="mbCancel">Cancel</button><button class="btn" id="mbDone">Save run</button></div>
   </section>
   <input type="file" id="fPhotos" accept="image/*" multiple hidden>
@@ -517,6 +510,7 @@ map.addControl(new maplibregl.NavigationControl({showZoom:true,showCompass:false
 map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:[
   'Snow cover: Copernicus Sentinel-2, 19 Jan 2025, recoloured',
   'From the valley floor to the main ridge, the aerial photo (recoloured as winter in the snow view) and the laser-scan terrain: <a href="https://maps.gsi.go.jp/development/ichiran.html">GSI aerial photo and DEM5A</a>, processed',
+  'Tree heights at the resorts, used to tell snow from forest: <a href="https://registry.opendata.aws/dataforgood-fb-forestsv2/">Meta and World Resources Institute (WRI), 2026</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, processed',
   'Elevation: <a href="https://maps.gsi.go.jp/development/ichiran.html">GSI tiles</a>, processed',
   'Runs and lifts: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors via <a href="https://openskimap.org">OpenSkiMap</a>']}),'top-right');
 {const a=document.querySelector('.maplibregl-ctrl-attrib');if(a){a.classList.remove('maplibregl-compact-show');a.removeAttribute('open');}}
@@ -788,10 +782,9 @@ function paintDraft(){
   const n=draft.length;$('mbUndo').disabled=!n;
   if(mode==='area'){
     $('mbStat').textContent=n>2?ha(sizeOf(draft)):n?n+(n>1?' points':' point'):'';$('mbDone').disabled=n<3;
-    $('mbHint').textContent=n?n<3?'Keep tapping around the edge. Three points make an area.':'The shape closes by itself. Add as many points as it needs, then save.':'Tap anywhere on the edge of the area, then tap your way around it.';return;}
+    return;}
   const hs=draft.map(p=>p[2]).filter(v=>v!=null);
   $('mbStat').textContent=n<2?(n?'1 point':''):km(lineLen(draft))+(hs.length===n?' · '+nf(Math.max(...hs)-Math.min(...hs))+' m drop':'');
-  $('mbHint').textContent=n?n<2?'Keep tapping down the line. Two points make a run.':'Add as many points as the line needs, then save.':'Tap where the run starts, at the top, then tap your way down.';
   $('mbDone').disabled=n<2;
 }
 function setMode(m){
@@ -799,7 +792,7 @@ function setMode(m){
   mode=m;draft=[];
   $('modebar').hidden=!m;stage.classList.toggle('adding',!!m);
   m?map.doubleClickZoom.disable():map.doubleClickZoom.enable();
-  if(m==='poi'){$('mbTitle').textContent='Add a place';$('mbStat').textContent='';$('mbHint').textContent='Tap the exact spot on the map. You can name it afterwards.';}
+  if(m==='poi'){$('mbTitle').textContent='Add a place';$('mbStat').textContent='';}
   if(m==='draw'||m==='area'){$('mbTitle').textContent=m==='area'?'Draw an area':'Draw a run';$('mbDone').textContent=m==='area'?'Save area':'Save run';}
   $('mbUndo').hidden=$('mbDone').hidden=m==='poi';
   paintDraft();busy();
@@ -1072,7 +1065,7 @@ function renderSaved(){
   const list=$('list'),keep=list.scrollTop;list.textContent='';
   if(!fav.length&&!own.length&&!zones.length&&!poi.length&&!pho.length&&!theirs.length){
     const e=document.createElement('div');e.className='empty';const b=document.createElement('b');b.textContent='Nothing saved yet.';
-    e.append(b,'Tap a run on the mountain and hit Save run, or use Add place, Draw run, Draw area and Add photos to put your own spots, lines, zones and pictures on the map.');list.append(e);return;}
+    e.append(b);list.append(e);return;}
   const sec=t=>{const h=document.createElement('h3');h.className='sec';h.textContent=t;list.append(h);};
   if(zones.length){sec('Your areas');for(const [id,it] of zones)list.append(tint(row('own',id,'mine',it.name,it.cat?catOf(it.cat)[1]:'Drawn by you',ha(sizeOf(it.c)),''),it.cat));}
   if(own.length){sec('Your runs');for(const [id,it] of own)list.append(row('own',id,'mine',it.name,'Drawn by you',km(lineLen(it.c)),''));}
@@ -1265,7 +1258,7 @@ function setView(v){
   for(const b of $('seg').children)b.setAttribute('aria-pressed',b.dataset.view===view);
   const on=new Set(VIEWS[view]);
   for(const id of new Set(Object.values(VIEWS).flat()))map.setLayoutProperty(id,'visibility',on.has(id)?'visible':'none');
-  $('legend').hidden=view==='snow';$('legElev').hidden=view!=='elev';$('legBare').hidden=view!=='bare';
+  $('legend').hidden=view!=='elev';
   loadContours();
 }
 $('seg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)ready.then(()=>setView(b.dataset.view));});

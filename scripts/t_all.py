@@ -65,7 +65,7 @@ async def edit(s):
     # 5. draw a run
     await pg.click("#tDraw"); await pg.wait_for_timeout(300)
     for x,y in [(300,180),(250,300),(180,380),(120,470)]: await pg.touchscreen.tap(box[0]+x,box[1]+y); await pg.wait_for_timeout(450)
-    print("draw bar:",await pg.inner_text("#mbStat"),"|",await pg.inner_text("#mbHint")); await pg.screenshot(path=f"{OUT}/m_mode_draw.png")
+    print("draw bar:",await pg.inner_text("#mbStat")); await pg.screenshot(path=f"{OUT}/m_mode_draw.png")
     await pg.click("#mbUndo"); await pg.wait_for_timeout(200); print("after undo:",await pg.inner_text("#mbStat"))
     await pg.click("#mbDone"); await pg.wait_for_timeout(1800)
     print("own run card:",await pg.input_value("#dInput"),"| top",await pg.inner_text("#sTop"),"bottom",await pg.inner_text("#sBot"),"drop",await pg.inner_text("#sDrop"))
@@ -90,7 +90,7 @@ async def area(s):
     await pg.click("#tArea"); await pg.wait_for_timeout(300); assert await pg.is_disabled("#mbDone"); ring=[(90,200),(210,170),(300,260),(260,400),(110,380),(60,300)]
     lls=await pg.evaluate("(q)=>q.map(p=>window.__map.unproject(p).toArray())",ring)
     for x,y in ring: await pg.touchscreen.tap(box[0]+x,box[1]+y); await pg.wait_for_timeout(350)
-    await pg.wait_for_timeout(400); print("area bar:",await pg.inner_text("#mbStat"),"|",await pg.inner_text("#mbHint"),"|",await pg.inner_text("#mbDone")); await pg.screenshot(path=f"{OUT}/m_mode_area.png")
+    await pg.wait_for_timeout(400); print("area bar:",await pg.inner_text("#mbStat"),"|",await pg.inner_text("#mbDone")); await pg.screenshot(path=f"{OUT}/m_mode_area.png")
     await pg.click("#mbUndo"); await pg.click("#mbDone"); await pg.wait_for_timeout(1800); lls=lls[:5]
     kx=111320*math.cos(math.radians(lls[0][1])); q=[((x-lls[0][0])*kx,(y-lls[0][1])*110540) for x,y in lls]; want=abs(sum(q[i][0]*q[(i+1)%5][1]-q[(i+1)%5][0]*q[i][1] for i in range(5)))/2e4
     card="()=>({name:dInput.value,meta:dMeta.textContent,top:sTop.textContent,bot:sBot.textContent,drop:sDrop.textContent,on:[...document.querySelectorAll('.cat[aria-pressed=true]')].map(b=>b.textContent),mark:getComputedStyle(dMark).backgroundColor,more:dMore.hidden,save:dSave.hidden,count:savedCount.textContent})"
