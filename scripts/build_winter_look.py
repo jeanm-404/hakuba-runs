@@ -2,7 +2,7 @@
 #  edges, tree crowns and cast shadows: the GSI aerial photo's own (site/raw), 1.9 m on the mountain side, 1 m and 0.5 m at the resorts
 #  where snow lies and how dark each forest is: the real winter satellite image (10 m, Sentinel-2)
 #  soft rise and fall of the snow: the laser-scan terrain (site/dem), lit from the winter image's sun
-#  a small classifier trained from these same images tells open snow from trees
+#  a small classifier trained from these same images tells open snow from trees; at the resorts Meta's 1.2 m tree heights have a say too
 # The valley beyond is the satellite image, recoloured with a curve fitted to the mountain side so the two meet.
 #
 # Usage: build_winter_look.py            rewrite site/img from data/winter_src and site/raw (about 3 minutes)
@@ -13,13 +13,15 @@ os.environ.setdefault("OMP_NUM_THREADS","2")
 import numpy as np, cv2, joblib
 from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
-ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); SITE=ROOT+"/site"; SRC=ROOT+"/data/winter_src"; JOINS=ROOT+"/data/match.npz"; MODELS=ROOT+"/data/winter_models.pkl"
+ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); SITE=ROOT+"/site"; SRC=ROOT+"/data/winter_src"; JOINS=ROOT+"/data/match.npz"; MODELS=ROOT+"/data/winter_models.pkl"; HEIGHTS=ROOT+"/data/tree_heights"
 S=json.load(open(ROOT+"/data/sets.json")); Z13={tuple(t) for t in S["z13"]}; Z14={tuple(t) for t in S["z14"]}; FINE={tuple(t) for t in S["fine"]}
 SATS=("10_","11_","12_","a11_"); PAD=64; N=2048; WORKERS=max(1,min(6,(os.cpu_count() or 4)//2)); cv2.setNumThreads(2)
 hx=lambda s:np.float32([int(s[i:i+2],16)/255 for i in (1,3,5)])
 SNOW,SHADE,GAP,CROWN,TOP=map(hx,("#fbfcfe","#98abc9","#2a3543","#7a8794","#c5ced8"))       # sunlit snow, snow in shadow; between trees, crowns, lit crown tops
 FROST,EVERGREEN,GRAIN,TINT=.80,.22,.30,.03                                                  # snow on the crowns; extra darkness of evergreens; surface texture; what is left of the photo's colour
 K=np.float32([.3,.55,.15])
+HPAD,CAP=96,8                                                                              # the height tiles: px of neighbours round each, metres they are capped at
+TOUCH=[(14464,6394,1085,905,130)]                                                          # z14 tile, px, radius: a wedge the height model cut dead straight, softened
 
 # ---- small tools
 def rd(p):
@@ -80,6 +82,17 @@ def flights(z,tx,ty):                         # which survey flight each pixel c
     L=joins(); c=N//(1024>>(z-13)); at=lambda t,o,n:np.clip((np.arange(-PAD,N+PAD)+(t-(o<<(z-13)))*N)//c,0,n-1)
     return L[np.ix_(at(ty,3193,L.shape[0]),at(tx,7230,L.shape[1]))]
 
+@lru_cache(1)
+def shifts(): return np.float32(json.load(open(HEIGHTS+"/shift.json"))).T
+def heights(tx,ty):                           # tree height in metres (0 to CAP) on the photo's grid, from fetch_tree_heights.py
+    h=cv2.imread(f"{HEIGHTS}/{tx}_{ty}.webp",cv2.IMREAD_GRAYSCALE).astype(np.float32)/31; H=N+2*PAD; r=np.abs((np.arange(N+2*HPAD)-HPAD+N//2)%N-N//2+.5)
+    b=1-ss(5,18,np.minimum(r[None],r[:,None])); h=h*(1-b)+blur(h,7)*b    # the height model worked in squares that end where our tiles end: heal the steps between them
+    for x,y,cx,cy,rad in TOUCH:
+        if (x,y)==(tx,ty): yy,xx=np.ogrid[:h.shape[0],:h.shape[1]]; b=(1-ss(.6,1,np.hypot(xx-HPAD-cx,yy-HPAD-cy)/rad)).astype(np.float32); h=h*(1-b)+blur(h,24)*b
+    X,Y,U,V=shifts(); g=np.linspace(-PAD,N+PAD,18); gx,gy=np.meshgrid(tx*N+g,ty*N+g); w=np.exp(-((gx[...,None]-X)**2+(gy[...,None]-Y)**2)/(2*450.**2)); w/=w.sum(-1,keepdims=True)
+    d=[cv2.resize((w*v).sum(-1).astype(np.float32),(H,H),interpolation=cv2.INTER_LINEAR) for v in (U,V)]; yy,xx=np.mgrid[:H,:H].astype(np.float32); o=HPAD-PAD
+    return cv2.remap(h,xx+o+d[0],yy+o+d[1],cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)
+
 # ---- learning what the photo shows
 def feats(ph,k):                              # colour, colour nearby, roughness at three sizes
     a=ph.astype(np.float32)/255; L=a@K; f=[a[...,0],a[...,1],a[...,2]]+[blur(a[...,c],s*k) for s in (3,9) for c in range(3)]
@@ -108,14 +121,17 @@ def level(a,fl,k):                            # brightness, with the joins betwe
     w=1-band+1e-3; b=blur(band,1.5*k); Ln=Ln*(1-b)+blur(Ln*w,5*k)/blur(w,5*k)*b; near=0; avg=0; own=np.zeros_like(Ln)
     for i in ids: m=(fl==i).astype(np.float32); c=blur(Ln*(m+1e-3),14*k)/blur(m+1e-3,14*k); v=blur(m,22*k); avg=avg+c*v; near=np.maximum(near,v); own+=c*m
     return np.clip(Ln+np.clip(2*(1-near),0,1)*(avg-own),0,1.3)
-def analyse(z,tx,ty):                         # per pixel: open snow (op), brightness (Ln), and the sources they came from
+def analyse(z,tx,ty,trees=True):              # per pixel: open snow (op), brightness (Ln), and the sources they came from
     k=K_[z]; ph,al=photo(z,tx,ty); W=satellite(z,tx,ty); a=ph.astype(np.float32)/255; fl=flights(z,tx,ty); Ln=level(a,fl,k); H=a.shape[0]
     q=2 if z==14 else 1; F=feats(ph,k)[::q,::q]; p=models()[z].predict_proba(F.reshape(-1,14))[:,1].reshape(F.shape[:2]).astype(np.float32); del F
     if q>1: p=cv2.warpAffine(p,np.float32([[1/q,0,0],[0,1/q,0]]),(H,H),flags=cv2.INTER_LINEAR|cv2.WARP_INVERSE_MAP,borderMode=cv2.BORDER_REPLICATE)
     lum=W.mean(-1); blue=np.maximum(W[...,2]-W[...,0],0); s=ss(.58,.90,lum+1.6*blue)
     dark=1-ss(.10,.32,blur(Ln,3*k))                                      # the photo says little in deep shade, so lean on the satellite there
-    raw=sig((1.25-.85*dark)*logit(p)+(.60+.30*dark)*logit(s)); o=ss(.30,.70,np.clip(guided(np.sqrt(np.clip(Ln,0,1)),raw,max(3,int(5*k)),.002),0,1))
-    n,lab,st,_=cv2.connectedComponentsWithStats((o>.5).astype(np.uint8),connectivity=4); sm=st[:,4]<800*k*k; sm[0]=False; e=int(3*k)*2+1
+    trees=trees and z==14 and os.path.exists(f"{HEIGHTS}/{tx}_{ty}.webp"); g=np.sqrt(np.clip(Ln,0,1))
+    if trees:                                                            # three votes. Something tall counts for more than nothing tall: a shadow can hide trees from the height model
+        h=heights(tx,ty); raw=sig(.8*(1-.7*dark)*logit(p)+.8*logit(s)+2.94*(.65*(1-ss(.8,2.5,h))-.9*ss(2,5,h))).astype(np.float32); o=ss(.30,.70,np.clip(guided(g,raw,3,.004),0,1))
+    else: raw=sig((1.25-.85*dark)*logit(p)+(.60+.30*dark)*logit(s)); o=ss(.30,.70,np.clip(guided(g,raw,max(3,int(5*k)),.002),0,1))
+    n,lab,st,_=cv2.connectedComponentsWithStats((o>.5).astype(np.uint8),connectivity=4); sm=st[:,4]<(200 if trees else 800*k*k); sm[0]=False; e=(2 if trees else int(3*k))*2+1
     o=o*(1-.85*np.clip(blur(cv2.dilate(sm[lab].astype(np.float32),np.ones((e,e),np.float32)),1.5*k),0,1))      # no confetti of tiny clearings
     o=o*(1-dark)+blur(raw,5*k)*.68*dark                                  # shade fades in and out instead of drawing a hard edge
     return dict(op=o.astype(np.float32),W=W,a=a,Ln=Ln,rel=relief(z,tx,ty),fl=fl,ph=ph,al=al)

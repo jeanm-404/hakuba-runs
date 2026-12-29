@@ -34,6 +34,7 @@ fetch other hosts (CSP), so every tile ships with the page. Tiles are 512 px Web
 
 - `img/10_*,11_*,12_*`: winter Sentinel-2 (19 Jan 2025), 30 m to 15 m, recoloured to match. `img/a11_X_Y`: 2048 px sheet of sixteen z13 tiles.
   The satellite tiles before recolouring are in `data/winter_src/`; that folder is the input of `build_winter_look.py`, so keep it.
+  So is `data/tree_heights/` (Meta's tree heights for the 37 resort tiles, 8 MB).
 - `img/a13_x_y`: 1.9 m winter sheet of the sixteen z15 tiles of one z13 tile (z14 and z13 are the same sheet scaled down), for the 30 z13
   tiles from the valley floor to the main ridge (Kashimayari to Shirouma, round to the north of Cortina) and all resorts.
 - `img/a14_x_y`: sheet of the sixteen z16 tiles (1 m) of one resort z14 tile.
@@ -58,13 +59,19 @@ fetch other hosts (CSP), so every tile ships with the page. Tiles are 512 px Web
    To change only the winter look: edit the colours at the top of `build_winter_look.py` and run it without `refresh`
    (a few minutes; needs opencv, scikit-learn and joblib). `refresh` is only right straight after a full rebuild: it takes the satellite
    tiles from `site/img`, which are already recoloured at any other time.
+   After adding a resort tile: run `build_winter_look.py`, then `fetch_tree_heights.py` (half a minute; needs rasterio), then
+   `build_winter_look.py` again. Until then that tile is split without heights.
 3. Test: `python3 scripts/t_all.py` (Playwright + Chrome, three browsers side by side; name parts to run only those). On a Mac it uses the
    graphics chip, `SOFT_GL=1` forces software WebGL; `HTTPS_PROXY` is used only if set.
 
 The Snow view (`build_winter_look.py`): edges, tree crowns and cast shadows are the aerial photo's own, from the colour-matched sheets in
 `site/raw`. The 10 m winter image says where snow lies and how dark each forest is; the laser scan shades the open snow. A small classifier,
 trained on the two images at 1.9 m and at 1 m, separates open ground from trees (0.78 and 0.80 right on tiles it had not seen, against 10 m
-labels). The photo's flights were shot at different hours, so shadows are faded out across the joins found by `build_area.py match`
+labels). At the resorts Meta's 1.2 m tree heights (2026, CC BY 4.0, credited on the map) vote as well: something tall counts for more than
+nothing tall, because a shadow can hide trees from the height model. The heights sit up to 20 px from our photo, differently from place to
+place, so `fetch_tree_heights.py` fits the move (`shift.json`). Against the split without them, on all 37 tiles: ski runs shown as snow 0.83 to
+0.86, lift lines 0.64 to 0.69, tall forest wrongly shown as snow 4.2% to 0.9%, clear snow in the satellite image kept 0.989 to 0.984.
+Tried and dropped: shading the snow from the terrain, and a 0.5 m relief map (too little to see). The photo's flights were shot at different hours, so shadows are faded out across the joins found by `build_area.py match`
 (`data/match.npz`, kept in git for this). The mountain side fades into the recoloured satellite image where the photo sheets fade out.
 It is a look, not a record: snow on the crowns is painted on lit crown tops, and shadows are from the day of the photo.
 Run it last: `build_area.py img` and `build_img_all.py` write the older look into the same files.
