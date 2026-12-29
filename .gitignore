@@ -4,5 +4,6 @@ __pycache__/
 data/*
 !data/sets.json
 !data/winter_src/
+!data/match.npz
 # private to this machine
 *.local.md

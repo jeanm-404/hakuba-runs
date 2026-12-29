@@ -3,7 +3,7 @@
 import sys, io, os, time, math, json, numpy as np, requests, cv2
 from PIL import Image
 from concurrent.futures import ThreadPoolExecutor
-S=json.load(open("data/sets.json")); Z14={tuple(t) for t in S["z14"]}; T13={(x>>1,y>>1) for x,y in Z14}
+S=json.load(open("data/sets.json")); Z14={tuple(t) for t in S["z14"]}; T13={(x>>1,y>>1) for x,y in Z14}|{tuple(t) for t in S.get("z13",[])}      # the resorts, and the mountain side up to the main ridge
 ALL={(x*2+i,y*2+j) for x,y in T13 for i in (0,1) for j in (0,1)}
 NEED={(x+i,y+j) for x,y in ALL for i in (-1,0,1) for j in (-1,0,1) if 14456<=x+i<=14471 and 6384<=y+j<=6403}   # stay inside the valley-wide model
 gx0=min(x for x,y in NEED); gx1=max(x for x,y in NEED); gy0=min(y for x,y in NEED); gy1=max(y for x,y in NEED)
