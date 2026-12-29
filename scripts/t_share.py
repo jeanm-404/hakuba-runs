@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, SimpleHTTPRequestHandler, Thread
 from urllib.parse import urlparse, parse_qs, unquote
 from t_photos import make, WHERE, PINS
 class Fake:
-    def __init__(s): s.rows={}; s.files={}; s.users={}; s.fail=False; s.down=False; s.expire=False; s.log=[]
+    def __init__(s): s.rows={}; s.files={}; s.users={}; s.fail=False; s.down=False; s.expire=False; s.log=[]; s.boss=set()
 def serve(db):
     class H(BaseHTTPRequestHandler):
         protocol_version="HTTP/1.1"
@@ -29,19 +29,19 @@ def serve(db):
                 t,r=uuid.uuid4().hex,uuid.uuid4().hex; db.users[t]=owner; db.users["r-"+r]=owner; return s.out(200,{"access_token":t,"refresh_token":r,"expires_in":30 if db.expire else 3600,"user":{"id":owner}})
             if p=="/rest/v1/photos" and m=="GET": a=sorted(db.rows.values(),key=lambda r:r["at"],reverse=True); o=int(q["offset"][0]); return s.out(200,a[o:o+1000])
             if not uid: return s.out(401,{"message":"sign in"})
-            if p=="/rest/v1/rpc/is_boss": return s.out(200,False)
+            if p=="/rest/v1/rpc/is_boss": return s.out(200,uid in db.boss)
             if p=="/rest/v1/photos":
                 if m=="POST":
                     r=json.loads(body); assert set(r)=={"id","name","lng","lat","ele","taken","acc","w","h"},r
                     if r["id"] in db.rows: return s.out(409,{"code":"23505","message":"duplicate"})
                     r.update(owner=uid,at="2026-12-29T21:00:%02d+00:00"%len(db.rows)); db.rows[r["id"]]=r; return s.out(201,[r])
                 i=q["id"][0][3:]; r=db.rows.get(i)
-                if not r or r["owner"]!=uid: return s.out(200,[])
+                if not r or (r["owner"]!=uid and not (m=="DELETE" and uid in db.boss)): return s.out(200,[])
                 if m=="DELETE": del db.rows[i]
                 else: r.update(json.loads(body))
                 return s.out(200,[r])
             if p.startswith("/storage/v1/object/photos"):
-                if m=="DELETE": [db.files.pop(k,None) for k in json.loads(body)["prefixes"] if k.startswith(uid)]; return s.out(200,[])
+                if m=="DELETE": [db.files.pop(k,None) for k in json.loads(body)["prefixes"] if k.startswith(uid) or uid in db.boss]; return s.out(200,[])
                 k=p[26:]
                 if not k.startswith(uid+"/"): return s.out(400,{"statusCode":"403","message":"not your folder"})
                 if k in db.files: return s.out(400,{"statusCode":"409","message":"Duplicate"})
@@ -83,4 +83,6 @@ async def shared(s,settle,OUT):
         await pb.set_input_files("#fPhotos",[f("web.webp")]); await pb.wait_for_selector("#nShare:not([hidden])"); db.fail=True; await pb.click("#nShare"); await pb.wait_for_function("()=>/Nothing was shared/.test(document.getElementById('nTitle').textContent)",timeout=20000); say("server down:",await pb.inner_text("#nHint")); assert (await pb.evaluate("()=>Object.keys(JSON.parse(localStorage.getItem('hakuba-runs.v1.mine'))).length"))==1
         db.fail=False; await pb.click("#nShare"); await pb.wait_for_selector("#detail:not([hidden])",timeout=20000); say("then again:",await pb.inner_text("#dMeta"),"| rows",len(db.rows)); assert len(db.rows)==3 and len(set(r["owner"] for r in db.rows.values()))==2
         await pb.set_input_files("#fPhotos",[f("portrait.jpg")]); await pb.wait_for_timeout(1800); assert len(db.rows)==3; say("a photo somebody already shared opens instead of doubling:",await pb.inner_text("#dMeta"))
+        me=next(r["owner"] for r in db.rows.values() if r["taken"].startswith("2025-02-17")); db.boss.add(me); other=[r for r in db.rows.values() if r["owner"]!=me]; n,m=len(db.rows),len(db.files); await open_(pb); await pb.wait_for_timeout(500); await pb.click("#tSaved"); await pb.click(row(other[0]["name"])); await pb.wait_for_timeout(2300)
+        assert await pb.is_visible("#dDelete") and not await pb.is_visible("#dInput"); await pb.click("#dDelete"); await pb.click("#dDelete"); await pb.wait_for_timeout(700); say("the map's owner removes somebody else's photo: rows",n,"->",len(db.rows),"files",m,"->",len(db.files)); assert len(db.rows)==n-1 and len(db.files)==m-2 and other[0]["id"] not in db.rows
         db.down=True; await open_(pb); t=await pb.evaluate("()=>document.getElementById('sync').textContent"); say("project paused: map loads, note in the list:",t); assert "could not be loaded" in t; srv.shutdown(); await a.close(); await b.close(); web.shutdown()
