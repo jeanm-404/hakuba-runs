@@ -5,5 +5,6 @@ data/*
 !data/sets.json
 !data/winter_src/
 !data/match.npz
+!data/share.json
 # private to this machine
 *.local.md

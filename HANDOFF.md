@@ -14,18 +14,40 @@ files, published as a private Claude artifact and as a public GitHub Pages site.
 
 ## What the page does
 
+- Every control is an icon; its name is in `title` and for screen readers. The ground switch and the slope direction button come first in the
+  resort row and stay put while the resorts scroll. There is no top banner.
+- Compass (`#spin`, above the toolbar): a thick disc built from CSS 3D slices, turned and tilted exactly as the map is. Drag it to turn and tilt,
+  arrow keys do the same; a tap looks straight down with north up, a second tap tilts back. It stands on the card while drawing, and is
+  hidden on phones while a card or the list is open.
 - Ground switch: Snow (the aerial photo recoloured as fresh snow, "Powder day"), No snow (aerial photo, valley floor to the main ridge and all resorts), Elevation (altitude tint, hillshade, contours).
+- Slope direction: a tint over any of the three, off by default. The hue is the way the ground faces (blue north, green east, orange south,
+  violet west), fading out below 15 degrees. `facing` works it out in the browser from the elevation tiles, over about 25 m; the key turns with
+  the map, and tapping the ground then also reads the direction and the angle (`lean`).
 - Tap a resort run: dark card with altitudes, pitch, profile, Save run. Runs are drawn thin until selected.
 - Add place: tap the map, a pin is saved at once and can be renamed or deleted in its card.
 - Draw run: tap points along a line, Save run; altitudes and profile are read from the page's own elevation tiles.
+- Draw area: tap around a zone (at least three points), Save area. It is shaded in the color of its category (`CATS`: want to ski, must do,
+  powder day, done; none is purple), with size, top, bottom and drop in the card. Areas lie under the runs; the smallest is on top.
 - Add photos: reads the GPS position, time and accuracy from the Exif block of JPEG, HEIC, PNG, WebP and TIFF-based files in the
   browser (`exifAt`, `tiff`, `heif`) and pins each photo there with a thumbnail. HEIC pictures that the browser cannot open are decoded
   tile by tile with WebCodecs (`heicPicture`); without an HEVC decoder the pin shows an icon. The same photo is never added twice.
-- Saved: list of own runs, own places, own photos and favorite runs.
+- Saved: list of own areas, own runs, own places, own photos and favorite runs.
 - Storage: localStorage first (`hakuba-runs.v1.favs|ops|mine|mops`), then the viewer's private store
   `data/users/<uid>` via `claude.use('db')`: one doc per item, `{kind:'fav',at}`, `{kind:'poi',name,lng,lat,ele,at}`,
-  `{kind:'photo',name,lng,lat,ele,taken,acc,at,th}`, `{kind:'run',name,c:[lng,lat,lng,lat,...],at}` (flat list on purpose). Pending writes are queued in `ops`/`mops`.
+  `{kind:'photo',name,lng,lat,ele,taken,acc,at,th}`, `{kind:'run',name,c:[lng,lat,lng,lat,...],at}` and
+  `{kind:'area',name,c,cat,at}` (flat lists on purpose). Pending writes are queued in `ops`/`mops`.
   Pictures live in IndexedDB `hakuba-runs` (`th`: 132 px thumbnail, `im`: 1000 px copy); only the thumbnail (about 5 KB) goes to the private store.
+
+## Shared photos (built, not switched on yet)
+
+- Only photos can be shared. A photo stays on the device until its owner taps Share; then the 1000 px copy, the thumbnail, the name, the time
+  and the exact position are public to anyone with the link. The original file is never sent.
+- Hosting: a free Supabase project. `scripts/shared_photos.sql` sets up the table, the rules and the file bucket (run it once in the SQL
+  editor, with "Allow anonymous sign-ins" on). Each browser gets an anonymous account; only that account may rename or delete its photos.
+  Put your own account id in `private.admins` to be able to delete any photo.
+- `data/share.json` holds `{"url":"https://<project>.supabase.co","key":"<publishable key>"}`, both public. `build_index.py` writes them into the
+  page. Without the file the Share buttons are not shown and nothing is contacted. The Claude artifact never shares (its page may not reach other hosts).
+- `scripts/t_share.py` tests it against a stand-in server.
 
 ## Files in `site/` and the limits that shaped them
 
@@ -77,7 +99,7 @@ to sit on the aerial photo; per-tile estimates ranged from 0 to 14 m.
 ## Things to know before changing the page
 
 - MapLibre 5.6.0: `easeTo` over terrain leaves the centre elevation stale, so camera moves are stepped with `jumpTo` (`fly()`),
-  and `_elevationFreeze` is cleared on `moveend`. The map is never padded; `frame()` offsets the centre into the free screen area.
+  and `_elevationFreeze` is cleared on `moveend`. A changed feature state alone does not redraw what lies on the terrain in this version, so `fs`/`fsm` call `redrape`. The map is never padded; `frame()` offsets the centre into the free screen area.
 - The protocol returns `ImageBitmap`s cut from sheets (`cut()`), elevation tiles as ArrayBuffers; missing tiles throw and MapLibre
   falls back to the parent tile. Terrain source declares `tileSize:256` for 512 px tiles on purpose.
 - Design tokens follow Konpo (lavender #f2f0f8 chrome, black cards, purple #9680ff only for what is the user's own).
