@@ -20,6 +20,8 @@ files, published as a private Claude artifact and as a public GitHub Pages site.
   arrow keys do the same; a tap looks straight down with north up, a second tap tilts back. It stands on the card while drawing, and is
   hidden on phones while a card or the list is open.
 - Ground switch: Snow (the aerial photo recoloured as fresh snow, "Powder day"), No snow (aerial photo, valley floor to the main ridge and all resorts), Elevation (altitude tint, hillshade, contours).
+- Roads: OpenStreetMap, main roads (motorway to primary) yellow, the others cream, all with a dark edge; small ones only from close by.
+  They lie under areas, lifts and runs. Tunnels are left out.
 - Slope direction: a tint over any of the three, off by default. The hue is the way the ground faces (blue north, green east, orange south,
   violet west), fading out below 15 degrees. `facing` works it out in the browser from the elevation tiles, over about 25 m; the key turns with
   the map, and tapping the ground then also reads the direction and the angle (`lean`).
@@ -68,6 +70,8 @@ fetch other hosts (CSP), so every tile ships with the page. Tiles are 512 px Web
   `raw/a10_x_y`: the same photo for zooms 10 to 12. GSI stitched it from an autumn and several summer flights; the summer ones are
   colour-matched to the autumn one (`build_area.py match`), so high ground looks more autumnal than it was photographed.
 - `dem/`: lossless WebP terrarium tiles. z7-12 valley model (GSI 10 m), z13 laser scan (GSI DEM5A, 5 m) for the same 30 tiles, z14 at the resorts.
+- `roads.json` (OpenStreetMap, ODbL; `fetch_roads.py` then `build_roads.py`, needs shapely): three lists of lines, by class, each line a first
+  point in 1e-5 degrees and then steps. Main roads cover the whole map, small ones only the valley floor and the resorts.
 - `runs.json`, `lifts.json` (OpenSkiMap, ODbL), `contours.json` (100 m), `contours_resorts.json` (10 m, laser scan).
 - Which tiles exist is listed in `data/sets.json` (30 z13 tiles, 37 z14 tiles, 625 z17 tiles within 110 m of a run or lift) and inlined into the page.
 

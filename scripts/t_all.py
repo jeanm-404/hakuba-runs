@@ -19,6 +19,8 @@ class Part:
     async def page(s,w,h,touch,init=None,wait=4200):
         ctx=await s.b.new_context(viewport={"width":w,"height":h},device_scale_factor=2,has_touch=touch,is_mobile=touch); await ctx.add_init_script(HOOK)
         if init: await ctx.add_init_script(init)
+        async def none(r): await r.fulfill(status=200,content_type="application/json",headers={"Access-Control-Allow-Origin":"*"},body="[]")
+        await ctx.route("https://*.supabase.co/**",none)                                     # the tests never see, or touch, the photos people have really shared
         pg=await ctx.new_page()
         pg.on("pageerror",lambda e: s.errs.append("pageerror: "+str(e)[:300])); pg.on("console",lambda m: s.errs.append("console: "+m.text[:200]) if m.type=="error" and "favicon" not in m.text and "404" not in m.text else None)
         await pg.goto(f"http://127.0.0.1:{s.port}/index.html",wait_until="load"); await pg.wait_for_function("()=>window.__map&&window.__map.loaded()",timeout=90000); await pg.wait_for_timeout(wait); return ctx,pg
@@ -114,6 +116,8 @@ async def ridge(s):
     ctx,pg=await s.page(1280,800,False)
     for name,c,h in [("Kashimayari",[137.74705,36.62452],2889),("Karamatsu-dake",[137.75461,36.68718],2696),("Shirouma-dake",[137.75856,36.75852],2932)]:
         await pg.evaluate("c=>window.__map.jumpTo({center:c,zoom:14.6,pitch:50,bearing:-80})",c); await settle(pg,900); i=await pg.evaluate(INFO); s.say(f"{name:15s}",json.dumps(i)); assert i["hi"].get("15:loaded") and i["dem"].get("13:loaded") and abs(i["elev"]-h)<25
+    await pg.evaluate("()=>window.__map.jumpTo({center:[137.862,36.697],zoom:15,pitch:0,bearing:0})"); await settle(pg,900)
+    a=await pg.evaluate("()=>{const m=window.__map,o=m.getStyle().layers.map(l=>l.id),n=l=>m.queryRenderedFeatures({layers:[l]}).length;return {lines:m.getSource('roads')._data.features.length,main:n('road'),small:n('road-small'),under:o.indexOf('road')<o.indexOf('area')&&o.indexOf('road')<o.indexOf('lifts')&&o.indexOf('road-small')>o.indexOf('road-small-case')&&o.indexOf('road-small-case')>o.indexOf('fine')}}"); s.say("roads in Hakuba village:",json.dumps(a)); assert a["lines"]>3000 and a["main"] and a["small"] and a["under"]; await pg.screenshot(path=f"{OUT}/d_roads.png")
     await pg.click('#seg [data-view="bare"]'); await pg.evaluate("()=>window.__map.jumpTo({center:[137.815,36.712],zoom:11.75,pitch:59,bearing:-78})"); await settle(pg,1500); i=await pg.evaluate(INFO); s.say("no snow, whole side:",json.dumps(i["rawhi"])); assert any(k.endswith(":loaded") and int(k.split(":")[0])<=13 for k in i["rawhi"]); await pg.screenshot(path=f"{OUT}/d_ridge_bare.png")
     await ctx.close()
 async def desktop(s):

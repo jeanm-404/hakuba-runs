@@ -463,6 +463,7 @@ const map=new maplibregl.Map({
       runs:{type:'geojson',data:empty,promoteId:'id'},
       lifts:{type:'geojson',data:empty},
       mine:{type:'geojson',data:empty,promoteId:'id'},
+      roads:{type:'geojson',data:empty,tolerance:.2},
       area:{type:'geojson',data:empty,promoteId:'id'},
       draw:{type:'geojson',data:empty}
     },
@@ -480,6 +481,12 @@ const map=new maplibregl.Map({
       {id:'face',type:'raster',source:'face',layout:{visibility:'none'},paint:{'raster-opacity':.27,'raster-fade-duration':200}},
       {id:'ct',type:'line',source:'ct',layout:{visibility:'none'},paint:{'line-color':'#1d1d1d','line-opacity':['case',idx(500),.42,.2],'line-width':['case',idx(500),1.1,.6]}},
       {id:'ct-hi',type:'line',source:'ct-hi',minzoom:13.2,layout:{visibility:'none'},paint:{'line-color':'#1d1d1d','line-opacity':['case',idx(50),.4,.16],'line-width':['case',idx(50),1,.5]}},
+      /* roads: main ones yellow, the others cream, all with a dark edge so they show on snow and in the forest alike. They lie under everything
+         else that is drawn; the small ones only from close by */
+      {id:'road-small-case',type:'line',source:'roads',minzoom:12.6,filter:['==',['get','k'],2],layout:round,paint:{'line-color':'#2f3448','line-width':lineW(.8,1.9,5.2),'line-opacity':['interpolate',['linear'],['zoom'],12.6,0,13.4,.85]}},
+      {id:'road-small',type:'line',source:'roads',minzoom:12.6,filter:['==',['get','k'],2],layout:round,paint:{'line-color':'#ffe6a3','line-width':lineW(.3,.8,3),'line-opacity':['interpolate',['linear'],['zoom'],12.6,0,13.4,1]}},
+      {id:'road-case',type:'line',source:'roads',filter:['<',['get','k'],2],layout:round,paint:{'line-color':'#2f3448','line-opacity':.9,'line-width':lineW(['case',['==',['get','k'],0],2.1,1.1],['case',['==',['get','k'],0],4.6,3.1],['case',['==',['get','k'],0],9,6.4])}},
+      {id:'road',type:'line',source:'roads',filter:['<',['get','k'],2],layout:round,paint:{'line-color':['case',['==',['get','k'],0],'#ffd04a','#ffe9b0'],'line-width':lineW(['case',['==',['get','k'],0],1.1,.4],['case',['==',['get','k'],0],2.8,1.5],['case',['==',['get','k'],0],6.4,3.9])}},
       /* the areas you drew lie on the snow, under every run and lift */
       {id:'area',type:'fill',source:'area',paint:{'fill-color':['get','tint'],'fill-opacity':pick('sel',.5,.36),'fill-antialias':false}},
       {id:'area-case',type:'line',source:'area',layout:round,paint:{'line-color':'#191919','line-width':lineSel([3.5,5.5,7],[2.6,4.2,5.6])}},
@@ -512,7 +519,7 @@ map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution
   'From the valley floor to the main ridge, the aerial photo (recoloured as winter in the snow view) and the laser-scan terrain: <a href="https://maps.gsi.go.jp/development/ichiran.html">GSI aerial photo and DEM5A</a>, processed',
   'Tree heights at the resorts, used to tell snow from forest: <a href="https://registry.opendata.aws/dataforgood-fb-forestsv2/">Meta and World Resources Institute (WRI), 2026</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, processed',
   'Elevation: <a href="https://maps.gsi.go.jp/development/ichiran.html">GSI tiles</a>, processed',
-  'Runs and lifts: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors via <a href="https://openskimap.org">OpenSkiMap</a>']}),'top-right');
+  'Runs, lifts and roads: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, runs and lifts via <a href="https://openskimap.org">OpenSkiMap</a>']}),'top-right');
 {const a=document.querySelector('.maplibregl-ctrl-attrib');if(a){a.classList.remove('maplibregl-compact-show');a.removeAttribute('open');}}
 const stage=$('stage');
 const far=()=>stage.classList.toggle('z-far',map.getZoom()<11.6);
@@ -1278,6 +1285,8 @@ async function lean(lng,lat){                  // the slope at one point, in wor
   return a<5?' · flat':' · faces '+DIRS[Math.round((Math.atan2(-gx,-gy)*180/Math.PI+360)/45)%8]+', '+Math.round(a)+'°';
 }
 map.on('moveend',loadContours);
+ready.then(()=>getJSON('roads.json')).then(rs=>map.getSource('roads').setData({type:'FeatureCollection',features:rs.flatMap((ls,k)=>ls.map(f=>{      // whole numbers: a first point, then steps
+  let x=0,y=0;const c=[];for(let i=0;i<f.length;i+=2){x+=f[i];y+=f[i+1];c.push([x/1e5,y/1e5]);}return {type:'Feature',properties:{k},geometry:{type:'LineString',coordinates:c}};}))})).catch(()=>{});
 
 /* ---------- tapping the mountain ---------- */
 map.on('click',async e=>{
