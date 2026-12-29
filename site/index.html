@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hakuba runs</title>
+<meta name="claude:search" content="A 3D map of the Hakuba Valley ski resorts built on real elevation data, a snow-season satellite image and sharp aerial photos of all ten resorts. Tap a run for its altitudes, pitch and elevation profile and save it; tap to pin your own places and draw your own runs. A switch changes the ground between snow, no snow and an elevation view with contour lines. A full-screen mountain map with a floating toolbar and a dark detail card, like a piste map or ski tracker app.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.6.0/maplibre-gl.min.css">
+<style>
+/* Plan: the mountain is the page. Konpo tokens; light lavender chrome, black cards for whatever is selected or being made, purple only for what is yours. */
+:root{color-scheme:light;--body-bg:#f2f0f8;--white:#fff;--black:#191919;--ink:#1d1d1d;--purple:#9680ff;
+--txt-body:#2e2e2e;--txt-gray:#494949;--txt-fade:#6c6c6c;--border-white:#d7d7d7;--white-10:rgba(255,255,255,.1);--white-30:rgba(255,255,255,.3);--white-50:rgba(255,255,255,.5);--white-70:rgba(255,255,255,.7);
+--easy:#12a876;--mid:#cf2f2f;--hard:#1d1d1d;--none:#858488;
+--font:"Neue Haas Display Pro","Neue Haas Grotesk Display Pro","Helvetica Neue",Helvetica,Arial,sans-serif;
+--ease:cubic-bezier(.165,.84,.44,1);--panel:38rem}
+html{font-size:62.5%;height:100%}
+body{margin:0;height:100%;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:flex;flex-direction:column;background:var(--body-bg);color:var(--txt-body);font:400 1.6rem/1.4 var(--font);letter-spacing:.01em;overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+claude-header{display:flex;align-items:center;gap:1.2rem;height:36px;flex:none;padding:0 1.2rem 0 1.6rem;background:var(--body-bg);border-bottom:1px solid var(--border-white);font-size:14px;--claude-background:var(--body-bg);--claude-color:var(--ink);--claude-font-family:var(--font);--claude-radius:200rem}
+.mark{font-weight:500;color:var(--ink);white-space:nowrap}
+.mark i{display:inline-block;width:.8rem;height:.8rem;border-radius:50%;background:var(--purple);margin-right:.8rem;vertical-align:.05em}
+.bar-meta{color:var(--txt-fade);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+</style>
+<claude-header id="bar">
+  <span class="mark"><i></i>Hakuba runs</span>
+  <span class="bar-meta" id="barMeta">221 runs. 10 resorts. One valley.</span>
+</claude-header>
+
+<style>
+#stage{position:relative;flex:1;min-height:0;background:#e6ecf5}
+#map{position:absolute;inset:0;touch-action:none}
+.maplibregl-map{font:inherit}
+.maplibregl-ctrl-top-right{top:5.6rem}
+.maplibregl-ctrl-group{border-radius:1.8rem;overflow:hidden;box-shadow:none!important;border:1px solid var(--border-white);background:rgba(242,240,248,.9)}
+.maplibregl-ctrl-group button{width:3.6rem;height:3.6rem}
+.maplibregl-ctrl-attrib{font-size:1.1rem;background:rgba(242,240,248,.9)}
+.glass{background:rgba(242,240,248,.88);border:1px solid var(--border-white);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.chips{position:absolute;z-index:3;top:1rem;left:0;right:0;display:flex;gap:.6rem;padding:0 1.2rem;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;scroll-snap-align:start;padding:.8rem 1.4rem;border-radius:200rem;font-size:1.4rem;line-height:1.3;white-space:nowrap;color:var(--ink);transition:background .3s,color .3s}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--body-bg);border-color:var(--ink)}
+.seg{position:absolute;z-index:3;left:1.2rem;top:5.6rem;display:flex;gap:.2rem;padding:.3rem;border-radius:200rem}
+.seg button{padding:.6rem 1.2rem;border-radius:200rem;font-size:1.4rem;line-height:1.3;color:var(--txt-gray);white-space:nowrap;transition:background .3s,color .3s}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--body-bg)}
+.legend{position:absolute;z-index:3;left:1.2rem;top:10.2rem;width:20rem;padding:1rem 1.2rem;border-radius:1.2rem}
+.ramp{height:.8rem;border-radius:200rem;border:1px solid var(--border-white)}
+.ticks{display:flex;justify-content:space-between;margin-top:.4rem;font-size:1.2rem;line-height:1.3;font-variant-numeric:tabular-nums;color:var(--txt-gray)}
+.legend p{margin:.6rem 0 0;font-size:1.2rem;line-height:1.3;letter-spacing:.012em;color:var(--txt-gray)}
+.legend p:first-child{margin:0}
+.lbl{display:flex;flex-direction:column;align-items:center;pointer-events:none;white-space:nowrap}
+.lbl span{padding:.3rem .8rem;border-radius:200rem;font-size:1.2rem;line-height:1.3;letter-spacing:.012em}
+.lbl::after{content:"";order:1;width:1px;height:1.2rem;background:var(--ink)}
+.pk span{background:var(--ink);color:var(--white)}
+.pk b{font-weight:400;color:var(--white-70);margin-left:.5rem;font-variant-numeric:tabular-nums}
+.ar span{background:rgba(242,240,248,.92);color:var(--ink);border:1px solid var(--border-white)}
+.z-far .ar{display:none}
+.lbl.hid{visibility:hidden}
+.probe span{background:var(--white);color:var(--ink);font-size:1.4rem;font-weight:500;font-variant-numeric:tabular-nums;box-shadow:0 2px 12px rgba(0,0,0,.18)}
+.probe::after{height:1.6rem}
+.probe::before{content:"";order:2;width:.8rem;height:.8rem;border-radius:50%;background:var(--white);border:2px solid var(--ink);margin-top:-.2rem}
+/* your places: a purple tag on a stem */
+.poi{display:flex;flex-direction:column;align-items:center;white-space:nowrap;cursor:pointer}
+.poi span{max-width:16rem;overflow:hidden;text-overflow:ellipsis;padding:.4rem 1rem;border-radius:200rem;font-size:1.3rem;line-height:1.3;background:var(--purple);color:var(--ink);border:1.5px solid var(--ink)}
+.poi::after{content:"";width:1.5px;height:1.2rem;background:var(--ink)}
+.poi::before{content:"";order:2;width:.9rem;height:.9rem;border-radius:50%;background:var(--purple);border:1.5px solid var(--ink);margin-top:-.1rem}
+.poi.sel span{background:var(--white)}
+.adding .poi{pointer-events:none}
+</style>
+<main id="stage" class="z-far">
+  <div id="map" role="application" aria-label="3D map of the Hakuba Valley"></div>
+  <nav class="chips" id="chips" aria-label="Jump to a resort">
+    <button class="chip glass" data-area="-1" aria-pressed="true">Whole valley</button>
+    <button class="chip glass" data-area="7" aria-pressed="false">Cortina</button>
+    <button class="chip glass" data-area="5" aria-pressed="false">Norikura</button>
+    <button class="chip glass" data-area="1" aria-pressed="false">Tsugaike Kogen</button>
+    <button class="chip glass" data-area="2" aria-pressed="false">Iwatake</button>
+    <button class="chip glass" data-area="0" aria-pressed="false">Happo-one</button>
+    <button class="chip glass" data-area="4" aria-pressed="false">Hakuba 47</button>
+    <button class="chip glass" data-area="8" aria-pressed="false">Hakuba Goryu</button>
+    <button class="chip glass" data-area="9" aria-pressed="false">Sanosaka</button>
+    <button class="chip glass" data-area="3" aria-pressed="false">Kashimayari</button>
+    <button class="chip glass" data-area="6" aria-pressed="false">Jiigatake</button>
+  </nav>
+  <div class="seg glass" id="seg" role="group" aria-label="What the ground shows">
+    <button data-view="snow" aria-pressed="true">Snow</button>
+    <button data-view="bare" aria-pressed="false">No snow</button>
+    <button data-view="elev" aria-pressed="false">Elevation</button>
+  </div>
+  <div class="legend glass" id="legend" hidden>
+    <div id="legElev">
+      <div class="ramp" id="ramp" aria-hidden="true"></div>
+      <div class="ticks"><span>600 m</span><span>1,400</span><span>2,200</span><span>3,000</span></div>
+      <p>Contours every 100 m, heavier at each 500. At the resorts every 10 m, from the laser scan.</p>
+    </div>
+    <p id="legBare">Aerial photo with no snow, at the ten resorts. Zoom in to see it; the valley around stays in winter.</p>
+  </div>
+
+<style>
+/* the bar you start from */
+.tools{position:absolute;z-index:4;left:50%;bottom:1.4rem;transform:translateX(-50%);display:flex;gap:.2rem;padding:.5rem;border-radius:200rem;background:rgba(25,25,25,.94);max-width:calc(100% - 1.6rem);box-sizing:border-box}
+.tool{display:inline-flex;align-items:center;gap:.7rem;padding:1rem 1.5rem;border-radius:200rem;font-size:1.5rem;line-height:1.3;color:var(--white);white-space:nowrap;transition:background .3s}
+.tool:hover{background:var(--white-10)}
+.tool svg{flex:none;width:1.7rem;height:1.7rem;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.tool b{font-weight:400;color:var(--white-50);font-variant-numeric:tabular-nums}
+.busy .tools{display:none}
+@media (max-width:380px){.tool{padding:1rem 1.1rem;font-size:1.4rem}}
+/* while placing or drawing */
+.modebar{position:absolute;z-index:5;left:.8rem;right:.8rem;bottom:.8rem;display:flex;flex-direction:column;gap:1rem;background:var(--black);color:var(--white);border-radius:2rem;padding:1.4rem 1.6rem 1.6rem;animation:rise .4s var(--ease)}
+.mb-top{display:flex;align-items:baseline;justify-content:space-between;gap:1.2rem}
+.mb-title{font-size:2rem;line-height:1.2}
+.mb-stat{font-size:1.4rem;color:var(--white-70);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mb-hint{margin:0;font-size:1.4rem;line-height:1.3;color:var(--white-70)}
+.mb-row{display:flex;gap:.8rem;flex-wrap:wrap}
+.mb-row .btn{flex:1}
+.adding .maplibregl-canvas{cursor:crosshair}
+@keyframes rise{from{opacity:0;transform:translateY(2rem) scale(.98)}to{opacity:1;transform:none}}
+/* everything you saved */
+.panel{position:absolute;z-index:5;left:0;right:0;bottom:0;max-height:64%;display:flex;flex-direction:column;background:var(--body-bg);border-radius:2rem 2rem 0 0;border:1px solid var(--border-white);border-bottom:0;animation:rise .4s var(--ease)}
+.panel-head{flex:none;display:flex;align-items:center;justify-content:space-between;padding:1.4rem 1.6rem 1rem}
+.panel-head h2{margin:0;font-size:2.4rem;line-height:1.2;font-weight:400;color:var(--ink)}
+.list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 .8rem}
+.sec{margin:0;padding:1.2rem .8rem .6rem;font-size:1.2rem;line-height:1.3;letter-spacing:.012em;color:var(--txt-fade);font-weight:400}
+.row{display:flex;align-items:center;gap:.4rem;border-top:1px solid var(--border-white)}
+.row-main{flex:1;min-width:0;display:flex;align-items:center;gap:1.2rem;padding:1.1rem .8rem;text-align:left}
+.row-txt{flex:1;min-width:0;display:flex;flex-direction:column}
+.row-name{font-size:1.6rem;line-height:1.3;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row-sub{font-size:1.2rem;line-height:1.3;letter-spacing:.012em;color:var(--txt-fade);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row-num{flex:none;text-align:right;font-size:1.6rem;line-height:1.3;color:var(--ink);font-variant-numeric:tabular-nums}
+.row-num small{display:block;font-size:1.2rem;letter-spacing:.012em;color:var(--txt-fade)}
+.star{flex:none;width:4rem;height:4rem;display:grid;place-items:center;border-radius:50%;color:var(--purple);transition:transform .3s var(--ease)}
+.star svg{width:2rem;height:2rem;fill:currentColor;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.star:active{transform:scale(.86)}
+.dm{flex:none;width:1.2rem;height:1.2rem;background:var(--none);border-radius:50%}
+.dm[data-d="easy"]{background:var(--easy)}
+.dm[data-d="mid"]{background:var(--mid);border-radius:.2rem}
+.dm[data-d="hard"]{background:var(--hard);border-radius:.2rem;transform:rotate(45deg) scale(.86)}
+.dm[data-d="mine"]{background:var(--purple);box-shadow:0 0 0 1.5px var(--ink)}
+.empty{padding:.4rem .8rem 2rem;font-size:1.6rem;color:var(--txt-gray);max-width:34rem}
+.empty b{display:block;font-weight:400;font-size:2.4rem;line-height:1.2;color:var(--ink);margin-bottom:.6rem;text-wrap:balance}
+.sync{flex:none;margin:0;padding:.8rem 1.6rem 1rem;font-size:1.2rem;letter-spacing:.012em;color:var(--txt-fade);border-top:1px solid var(--border-white)}
+.x{flex:none;width:3.2rem;height:3.2rem;border-radius:50%;background:var(--white-10);display:grid;place-items:center;transition:background .3s}
+.x:hover{background:var(--white-30)}
+.x svg{width:1.2rem;height:1.2rem;stroke:var(--white);stroke-width:1.6;fill:none}
+.x.light{background:rgba(29,29,29,.07)}
+.x.light:hover{background:rgba(29,29,29,.14)}
+.x.light svg{stroke:var(--ink)}
+</style>
+  <div class="tools" id="tools" role="toolbar" aria-label="Your map">
+    <button class="tool" id="tPoi"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.6s4.6-4.2 4.6-8a4.6 4.6 0 0 0-9.200 0c0 3.800 4.600 8 4.600 8z"/><circle cx="8" cy="6.500" r="1.500"/></svg>Add place</button>
+    <button class="tool" id="tDraw"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 2.500c5 .500 1 5.500 5.500 5.500s1 5 5.500 5.500"/></svg>Draw run</button>
+    <button class="tool" id="tSaved" aria-expanded="false" aria-controls="panel"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.200l2.400 4.900 5.400.800-3.900 3.800.900 5.400L10 14.600l-4.800 2.500.900-5.400L2.200 7.900l5.400-.800z"/></svg>Saved<b id="savedCount">0</b></button>
+  </div>
+  <section class="modebar" id="modebar" hidden aria-live="polite">
+    <div class="mb-top"><span class="mb-title" id="mbTitle"></span><span class="mb-stat" id="mbStat"></span></div>
+    <p class="mb-hint" id="mbHint"></p>
+    <div class="mb-row"><button class="btn btn-ghost" id="mbUndo">Undo</button><button class="btn btn-ghost" id="mbCancel">Cancel</button><button class="btn" id="mbDone">Save run</button></div>
+  </section>
+  <section class="panel" id="panel" hidden aria-label="Saved">
+    <div class="panel-head"><h2>Saved</h2><button class="x light" id="pClose" aria-label="Close the saved list"><svg viewBox="0 0 12 12"><path d="M1 1l10 10M11 1L1 11"/></svg></button></div>
+    <div class="list" id="list"></div>
+    <p class="sync" id="sync">Saved on this device.</p>
+  </section>
+
+<style>
+.detail{position:absolute;z-index:5;left:.8rem;right:.8rem;bottom:.8rem;max-height:calc(100% - 7rem);overflow-y:auto;background:var(--black);color:var(--white);border-radius:2rem;padding:1.6rem 2rem 2rem;animation:rise .4s var(--ease)}
+.d-top{display:flex;align-items:center;gap:.8rem;font-size:1.4rem;line-height:1.3;color:var(--white-70)}
+.d-top .dm[data-d="hard"],.d-top .dm[data-d="mine"]{box-shadow:0 0 0 1.5px var(--white)}
+.d-top span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.d-name{margin:.8rem 0 0;font-size:2.6rem;line-height:1.1;font-weight:400;letter-spacing:.01em;text-wrap:balance;overflow-wrap:anywhere}
+.d-input{display:block;margin:.8rem 0 0;width:100%;box-sizing:border-box;padding:0 0 .5rem;font:400 2.6rem/1.1 var(--font);letter-spacing:.01em;color:var(--white);background:transparent;border:0;border-bottom:1px solid var(--white-30);border-radius:0}
+.d-input{-webkit-user-select:text;user-select:text}
+.d-input:focus{outline:none;border-bottom-color:var(--purple)}
+.d-ja{margin:.4rem 0 0;font-size:1.4rem;line-height:1.3;color:var(--white-50)}
+.d-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.2rem 1.6rem;margin:1.2rem 0 0}
+.d-stats div{border-top:1px solid var(--white-10);padding-top:.8rem}
+.d-stats dt{font-size:1.2rem;line-height:1.3;letter-spacing:.012em;color:var(--white-50)}
+.d-stats dd{margin:.2rem 0 0;font-size:2.4rem;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.d-stats small{font-size:1.4rem;color:var(--white-70);margin-left:.2rem}
+.is-poi .d-stats dd{font-size:1.8rem;line-height:1.3}
+.detail:not(.open) .more{display:none}
+.prof{position:relative;margin:1.6rem 0 0;height:9.6rem;touch-action:pan-y;outline-offset:4px}
+.prof svg{display:block;width:100%;height:100%;overflow:visible}
+.prof text{font:400 1.2rem var(--font);letter-spacing:.012em;fill:var(--white-70);font-variant-numeric:tabular-nums}
+.tip{position:absolute;top:-.4rem;transform:translateX(-50%);pointer-events:none;padding:.4rem .8rem;border-radius:.6rem;background:var(--white);color:var(--ink);font-size:1.2rem;line-height:1.3;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tip b{font-weight:500;font-size:1.4rem;margin-right:.6rem}
+.d-foot{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;margin:1.4rem 0 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.8rem;padding:1rem 2rem;border-radius:200rem;background:var(--white);color:var(--ink);font-size:1.6rem;line-height:1.3;white-space:nowrap;transition:background .4s,color .4s}
+.btn.btn-ghost{background:var(--white-10);color:var(--white)}
+.btn.btn-ghost:hover{background:var(--white-30)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn svg{width:1.8rem;height:1.8rem;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.btn[aria-pressed="true"]{background:var(--purple)}
+.btn[aria-pressed="true"] svg{fill:currentColor}
+.tag{padding:.5rem 1rem;border-radius:.6rem;font-size:1.2rem;line-height:1.3;letter-spacing:.012em;color:var(--white-70);border:1px solid var(--white-30)}
+@media (min-width:900px){
+  .detail{left:2rem;right:auto;bottom:2rem;width:var(--panel);box-sizing:border-box;max-height:calc(100% - 12rem)}
+  .detail .more:not([hidden]){display:block}#dMore{display:none}.d-name,.d-input{font-size:3.2rem}
+  .panel{left:2rem;right:auto;bottom:2rem;width:var(--panel);max-height:calc(100% - 14rem);border-radius:2rem;border-bottom:1px solid var(--border-white)}
+  .modebar{left:50%;right:auto;bottom:2rem;width:46rem;margin-left:-23rem}
+  .tools{bottom:2rem}
+  .busy .tools{display:flex;left:auto;right:2rem;transform:none}.adding .tools{display:none}
+  .chips{padding:0 2rem}.seg,.legend{left:2rem}
+}
+</style>
+  <article class="detail" id="detail" hidden aria-live="polite">
+    <div class="d-top"><i class="dm" id="dMark"></i><span id="dMeta"></span>
+      <button class="x" id="dClose" aria-label="Close"><svg viewBox="0 0 12 12"><path d="M1 1l10 10M11 1L1 11"/></svg></button></div>
+    <h1 class="d-name" id="dName"></h1>
+    <input class="d-input" id="dInput" maxlength="60" autocomplete="off" enterkeyhint="done" aria-label="Name" hidden>
+    <p class="d-ja" id="dJa"></p>
+    <dl class="d-stats">
+      <div><dt id="lTop">Top</dt><dd id="sTop"></dd></div>
+      <div><dt id="lBot">Bottom</dt><dd id="sBot"></dd></div>
+      <div><dt id="lDrop">Vertical drop</dt><dd id="sDrop"></dd></div>
+    </dl>
+    <div class="more" id="more">
+    <dl class="d-stats">
+      <div><dt>Length</dt><dd id="sLen"></dd></div>
+      <div><dt>Average pitch</dt><dd id="sAvg"></dd></div>
+      <div><dt>Steepest 60 m</dt><dd id="sMax"></dd></div>
+    </dl>
+    <div class="prof" id="prof" tabindex="0" role="img"><svg id="profSvg" aria-hidden="true"></svg><div class="tip" id="tip" hidden><b></b><span></span></div></div>
+    </div>
+    <div class="d-foot"><button class="btn" id="dSave" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M10 2.200l2.400 4.900 5.400.800-3.900 3.800.900 5.400L10 14.600l-4.800 2.500.900-5.400L2.200 7.900l5.400-.800z"/></svg><span>Save run</span></button><button class="btn btn-ghost" id="dMore" aria-expanded="false" aria-controls="more">Pitch and profile</button><button class="btn btn-ghost" id="dDelete" hidden>Delete</button><span id="dTags" style="display:contents"></span></div>
+  </article>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.6.0/maplibre-gl.min.js"></script>
+<script>
+(() => {
+'use strict';
+/* ---------- data that ships with the page ---------- */
+const AREAS=[{"id":"071cfb85","name":"Happo-one","ja":"白馬八方尾根"},{"id":"0cbcc6a3","name":"Tsugaike Kogen","ja":"栂池高原"},{"id":"18cba912","name":"Iwatake","ja":"白馬岩岳"},{"id":"351e73f4","name":"Kashimayari","ja":"鹿島槍スキー場"},{"id":"6d8c8a9a","name":"Hakuba 47","ja":"白馬47"},{"id":"9e9a84ef","name":"Norikura","ja":"白馬乗鞍スキー場"},{"id":"a49c1598","name":"Jiigatake","ja":"爺ガ岳スキー場"},{"id":"b602362c","name":"Cortina","ja":"白馬コルチナ"},{"id":"c841118d","name":"Hakuba Goryu","ja":"白馬五竜"},{"id":"ece5006c","name":"Sanosaka","ja":"白馬さのさか"}];
+/* Summits snapped to the highest cell of the elevation model; heights are the surveyed ones. */
+const PEAKS=[{"n":"Shirouma-dake","h":2932,"c":[137.75856,36.75852]},{"n":"Shakushi-dake","h":2812,"c":[137.75847,36.73919]},{"n":"Hakuba Yari","h":2903,"c":[137.75529,36.73135]},{"n":"Karamatsu-dake","h":2696,"c":[137.75461,36.68718]},{"n":"Goryu-dake","h":2814,"c":[137.75272,36.6584]},{"n":"Kashimayari","h":2889,"c":[137.74705,36.62452]},{"n":"Jii-ga-take","h":2670,"c":[137.75092,36.58828]}];
+const CORE={z:12,x0:3614,x1:3617,y0:1596,y1:1600};   // 15 m terrain, 7.6 m imagery
+const CTX={z:10,x0:903,x1:904,y0:398,y1:400};         // 30 m terrain and imagery around it
+/* Around every resort: zoom-14 tiles that have 1 m imagery (zooms 14 to 16) and laser-scan terrain, and zoom-17 tiles with 0.5 m imagery along the runs. */
+const Z14=new Set('14462_6401 14462_6402 14463_6393 14463_6394 14463_6395 14463_6396 14463_6401 14463_6402 14464_6389 14464_6390 14464_6391 14464_6392 14464_6393 14464_6394 14464_6395 14464_6396 14464_6398 14464_6399 14464_6400 14465_6389 14465_6390 14465_6391 14465_6392 14465_6393 14465_6394 14465_6395 14465_6396 14465_6398 14465_6399 14465_6400 14466_6389 14466_6390 14466_6391 14466_6392 14466_6393 14467_6389 14467_6390'.split(' ')),FINE=new Set('115703_51215 115703_51216 115704_51215 115704_51216 115705_51215 115705_51216 115705_51217 115706_51154 115706_51155 115706_51215 115706_51216 115706_51217 115706_51218 115707_51154 115707_51155 115707_51215 115707_51216 115707_51217 115707_51218 115708_51154 115708_51155 115708_51216 115708_51217 115708_51218 115709_51152 115709_51153 115709_51154 115709_51155 115709_51217 115710_51150 115710_51151 115710_51152 115710_51153 115710_51154 115710_51155 115710_51171 115711_51149 115711_51150 115711_51151 115711_51152 115711_51153 115711_51154 115711_51155 115711_51165 115711_51166 115711_51169 115711_51170 115711_51171 115711_51172 115712_51148 115712_51149 115712_51150 115712_51151 115712_51152 115712_51153 115712_51154 115712_51155 115712_51164 115712_51165 115712_51166 115712_51167 115712_51168 115712_51169 115712_51170 115712_51171 115712_51172 115713_51148 115713_51149 115713_51150 115713_51151 115713_51152 115713_51153 115713_51154 115713_51155 115713_51163 115713_51164 115713_51165 115713_51166 115713_51167 115713_51168 115713_51169 115713_51170 115713_51171 115713_51172 115714_51120 115714_51147 115714_51148 115714_51149 115714_51150 115714_51151 115714_51152 115714_51153 115714_51154 115714_51155 115714_51162 115714_51163 115714_51164 115714_51165 115714_51166 115714_51167 115714_51168 115714_51169 115714_51170 115714_51171 115714_51201 115714_51202 115715_51119 115715_51120 115715_51121 115715_51147 115715_51148 115715_51149 115715_51150 115715_51151 115715_51152 115715_51153 115715_51154 115715_51155 115715_51161 115715_51162 115715_51163 115715_51164 115715_51165 115715_51166 115715_51167 115715_51168 115715_51169 115715_51170 115715_51171 115715_51197 115715_51198 115715_51199 115715_51200 115715_51201 115715_51202 115716_51120 115716_51121 115716_51122 115716_51148 115716_51149 115716_51150 115716_51151 115716_51152 115716_51153 115716_51154 115716_51155 115716_51160 115716_51161 115716_51162 115716_51163 115716_51164 115716_51165 115716_51166 115716_51167 115716_51168 115716_51169 115716_51170 115716_51171 115716_51195 115716_51196 115716_51197 115716_51198 115716_51199 115716_51200 115716_51201 115716_51202 115717_51121 115717_51122 115717_51123 115717_51148 115717_51149 115717_51150 115717_51151 115717_51152 115717_51153 115717_51154 115717_51155 115717_51156 115717_51160 115717_51161 115717_51162 115717_51163 115717_51164 115717_51165 115717_51167 115717_51168 115717_51169 115717_51170 115717_51171 115717_51189 115717_51190 115717_51195 115717_51196 115717_51197 115717_51198 115717_51199 115717_51200 115717_51201 115717_51202 115718_51121 115718_51122 115718_51123 115718_51124 115718_51125 115718_51137 115718_51138 115718_51139 115718_51148 115718_51149 115718_51150 115718_51151 115718_51152 115718_51153 115718_51154 115718_51155 115718_51156 115718_51160 115718_51161 115718_51162 115718_51163 115718_51166 115718_51167 115718_51168 115718_51169 115718_51170 115718_51171 115718_51189 115718_51190 115718_51198 115718_51199 115718_51200 115718_51201 115719_51122 115719_51123 115719_51124 115719_51125 115719_51126 115719_51127 115719_51137 115719_51138 115719_51139 115719_51140 115719_51148 115719_51149 115719_51150 115719_51151 115719_51152 115719_51153 115719_51154 115719_51155 115719_51156 115719_51160 115719_51161 115719_51162 115719_51166 115719_51167 115719_51168 115719_51169 115719_51170 115719_51171 115719_51188 115719_51189 115719_51190 115719_51191 115719_51199 115719_51200 115719_51201 115720_51122 115720_51123 115720_51124 115720_51125 115720_51126 115720_51127 115720_51128 115720_51137 115720_51138 115720_51139 115720_51140 115720_51141 115720_51142 115720_51143 115720_51150 115720_51151 115720_51152 115720_51153 115720_51154 115720_51155 115720_51156 115720_51166 115720_51167 115720_51168 115720_51169 115720_51170 115720_51171 115720_51185 115720_51186 115720_51187 115720_51188 115720_51189 115720_51190 115720_51191 115720_51199 115720_51200 115720_51201 115721_51122 115721_51123 115721_51124 115721_51125 115721_51126 115721_51127 115721_51128 115721_51137 115721_51138 115721_51139 115721_51140 115721_51141 115721_51142 115721_51143 115721_51144 115721_51152 115721_51153 115721_51154 115721_51155 115721_51167 115721_51168 115721_51169 115721_51170 115721_51171 115721_51185 115721_51186 115721_51187 115721_51188 115721_51189 115721_51190 115721_51191 115721_51200 115721_51201 115722_51123 115722_51124 115722_51125 115722_51126 115722_51127 115722_51128 115722_51129 115722_51130 115722_51137 115722_51138 115722_51139 115722_51140 115722_51141 115722_51142 115722_51143 115722_51154 115722_51167 115722_51168 115722_51185 115722_51186 115722_51187 115722_51188 115722_51189 115722_51190 115723_51124 115723_51125 115723_51126 115723_51127 115723_51128 115723_51129 115723_51130 115723_51137 115723_51138 115723_51139 115723_51140 115723_51141 115723_51142 115723_51143 115723_51185 115723_51186 115724_51125 115724_51126 115724_51127 115724_51128 115724_51129 115724_51130 115724_51137 115724_51138 115724_51139 115724_51140 115724_51141 115724_51142 115724_51143 115724_51144 115724_51145 115724_51146 115724_51147 115725_51126 115725_51127 115725_51128 115725_51129 115725_51130 115725_51139 115725_51140 115725_51141 115725_51142 115725_51143 115725_51144 115725_51145 115725_51146 115725_51147 115726_51126 115726_51127 115726_51128 115726_51129 115726_51130 115726_51142 115726_51143 115726_51144 115726_51145 115726_51146 115726_51147 115727_51117 115727_51118 115727_51119 115727_51120 115727_51121 115727_51122 115727_51123 115727_51124 115727_51125 115727_51126 115727_51127 115727_51128 115727_51129 115727_51130 115727_51142 115727_51143 115727_51144 115727_51145 115727_51146 115728_51117 115728_51118 115728_51119 115728_51120 115728_51121 115728_51122 115728_51123 115728_51124 115728_51125 115728_51126 115728_51127 115728_51128 115728_51129 115728_51130 115728_51131 115728_51143 115728_51144 115728_51145 115728_51146 115729_51117 115729_51118 115729_51119 115729_51120 115729_51121 115729_51122 115729_51123 115729_51124 115729_51125 115729_51126 115729_51127 115729_51128 115729_51129 115729_51130 115729_51131 115729_51132 115729_51145 115729_51146 115730_51117 115730_51118 115730_51119 115730_51120 115730_51121 115730_51122 115730_51123 115730_51124 115730_51125 115730_51126 115730_51127 115730_51128 115730_51129 115730_51130 115730_51131 115730_51132 115731_51117 115731_51118 115731_51119 115731_51120 115731_51121 115731_51122 115731_51123 115731_51124 115731_51125 115731_51126 115731_51127 115731_51128 115731_51129 115731_51130 115731_51131 115731_51132 115731_51133 115732_51115 115732_51116 115732_51117 115732_51118 115732_51119 115732_51120 115732_51121 115732_51122 115732_51123 115732_51124 115732_51125 115732_51126 115732_51128 115732_51129 115732_51130 115732_51131 115732_51132 115732_51133 115733_51114 115733_51115 115733_51116 115733_51117 115733_51118 115733_51119 115733_51120 115733_51121 115733_51122 115733_51123 115733_51124 115733_51125 115733_51126 115733_51129 115733_51130 115733_51131 115733_51132 115733_51133 115734_51113 115734_51114 115734_51115 115734_51116 115734_51117 115734_51118 115734_51119 115734_51120 115734_51121 115734_51122 115734_51123 115734_51124 115734_51125 115734_51126 115735_51113 115735_51114 115735_51115 115735_51116 115735_51117 115735_51118 115735_51119 115735_51120 115735_51121 115735_51122 115735_51123 115735_51124 115735_51125 115735_51126 115736_51113 115736_51114 115736_51115 115736_51116 115736_51117 115736_51118 115736_51119 115736_51120 115736_51121 115736_51122 115736_51123 115736_51124 115736_51125 115736_51126 115737_51114 115737_51115 115737_51116 115737_51117 115737_51118 115737_51119 115737_51120 115737_51121 115737_51122 115737_51123 115737_51124 115737_51125 115737_51126 115738_51114 115738_51115 115738_51116 115738_51117 115738_51118 115738_51119 115738_51120 115738_51121 115738_51122 115738_51123 115738_51124 115738_51125 115738_51126 115739_51114 115739_51115 115739_51116 115739_51117 115739_51118 115739_51119 115740_51115 115740_51116 115740_51117 115740_51118 115740_51119 115741_51117 115741_51118'.split(' '));
+const T13=new Set([...Z14].map(k=>{const [x,y]=k.split('_');return (x>>1)+'_'+(y>>1);}));
+/* Elevation view: one hue, pale grey-lavender in the valley to white on the summits. */
+const RAMP=[[600,'#8f99b0'],[1000,'#aeb5c7'],[1400,'#c9cdda'],[1800,'#dfe0e9'],[2300,'#efeef4'],[3000,'#ffffff']];
+/* Opening view: up the valley on a tall screen, straight at the ridge on a wide one. */
+const HOME=innerWidth<innerHeight?{center:[137.80,36.70],zoom:10.3,pitch:58,bearing:-20}:{center:[137.80,36.70],zoom:11,pitch:60,bearing:-78};
+const DIFF={novice:['easy','Beginner'],easy:['easy','Beginner'],intermediate:['mid','Intermediate'],advanced:['hard','Advanced'],expert:['hard','Expert'],unknown:['none','Ungraded']};
+const $=id=>document.getElementById(id);
+const nf=n=>Math.round(n).toLocaleString('en-US');
+const km=m=>m>=1000?(m/1000).toFixed(1)+' km':nf(m)+' m';
+const wide=()=>matchMedia('(min-width:900px)').matches;
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const STAR='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.2l2.4 4.9 5.4.8-3.9 3.8.9 5.4L10 14.6l-4.8 2.5.9-5.4L2.2 7.9l5.4-.8z"/></svg>';
+
+/* ---------- tiles: imagery and elevation are the page's own files ---------- */
+const inBlock=(b,z,x,y)=>{const s=z-b.z;return s>=0&&(x>>s)>=b.x0&&(x>>s)<=b.x1&&(y>>s)>=b.y0&&(y>>s)<=b.y1;};
+const inZ14=(z,x,y)=>Z14.has((x>>(z-14))+'_'+(y>>(z-14)));
+const coarse=(z,x,y)=>{const s=CTX.z-z;return s>0&&x>=CTX.x0>>s&&x<=CTX.x1>>s&&y>=CTX.y0>>s&&y<=CTX.y1>>s;};   // zooms 7 to 9 around the valley
+const t2lng=(x,z)=>x/2**z*360-180;
+const t2lat=(y,z)=>Math.atan(Math.sinh(Math.PI-2*Math.PI*y/2**z))*180/Math.PI;
+const bounds=b=>[t2lng(b.x0,b.z)+1e-4,t2lat(b.y1+1,b.z)+1e-4,t2lng(b.x1+1,b.z)-1e-4,t2lat(b.y0,b.z)-1e-4];
+const setBounds=(set,z)=>{let x0=1e9,x1=0,y0=1e9,y1=0;for(const k of set){const [x,y]=k.split('_').map(Number);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}return bounds({z,x0,x1,y0,y1});};
+const demCache=new Map();
+function demTile(z,x,y){                      // decoded heights of one 512 px elevation tile
+  const k=z+'_'+x+'_'+y;let p=demCache.get(k);
+  if(!p){
+    p=(async()=>{
+      const r=await fetch('dem/'+k+'.webp');if(!r.ok)throw new Error('elevation tile '+k+' '+r.status);
+      const blob=await r.blob();let bmp;
+      try{bmp=await createImageBitmap(blob,{colorSpaceConversion:'none',premultiplyAlpha:'none'});}catch(e){bmp=await createImageBitmap(blob);}
+      const c=document.createElement('canvas');c.width=c.height=512;
+      const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bmp,0,0);
+      const d=g.getImageData(0,0,512,512).data,out=new Float32Array(262144);
+      for(let i=0,j=0;i<262144;i++,j+=4)out[i]=d[j]*256+d[j+1]+d[j+2]/256-32768;
+      return out;
+    })();
+    demCache.set(k,p);p.catch(()=>demCache.delete(k));
+    if(demCache.size>28)demCache.delete(demCache.keys().next().value);
+  }
+  return p;
+}
+const lerp2=(t,sx,sy)=>{sx=Math.min(511,Math.max(0,sx));sy=Math.min(511,Math.max(0,sy));
+  const x0=sx|0,y0=sy|0,x1=Math.min(511,x0+1),y1=Math.min(511,y0+1),fx=sx-x0,fy=sy-y0;
+  return (t[y0*512+x0]*(1-fx)+t[y0*512+x1]*fx)*(1-fy)+(t[y1*512+x0]*(1-fx)+t[y1*512+x1]*fx)*fy;};
+async function upsampledDem(x,y){             // z12 tile outside the detailed block, stretched from its z11 parent
+  const par=await demTile(11,x>>1,y>>1),ox=(x&1)*256,oy=(y&1)*256,img=new ImageData(512,512),d=img.data;
+  for(let j=0,k=0;j<512;j++)for(let i=0;i<512;i++,k+=4){
+    const v=lerp2(par,(i+.5)/2+ox-.5,(j+.5)/2+oy-.5)+32768,w=Math.floor(v);
+    d[k]=w>>8;d[k+1]=w&255;d[k+2]=Math.min(255,Math.round((v-w)*256));d[k+3]=255;}
+  const c=document.createElement('canvas');c.width=c.height=512;c.getContext('2d').putImageData(img,0,0);
+  const blob=await new Promise(res=>c.toBlob(res,'image/png'));
+  return blob.arrayBuffer();
+}
+async function elevAt(lng,lat){               // metres above sea level, straight from the elevation files
+  const at=z=>{const n=2**z,s=Math.sin(lat*Math.PI/180);return [(lng+180)/360*n,(.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n];};
+  let z=14,[fx,fy]=at(14);
+  if(!Z14.has(Math.floor(fx)+'_'+Math.floor(fy))){z=12;[fx,fy]=at(12);}
+  if(z===12&&!inBlock(CORE,12,Math.floor(fx),Math.floor(fy))){z=11;[fx,fy]=at(11);if(!inBlock(CTX,11,Math.floor(fx),Math.floor(fy)))return null;}
+  try{const tx=Math.floor(fx),ty=Math.floor(fy),t=await demTile(z,tx,ty);return lerp2(t,(fx-tx)*512-.5,(fy-ty)*512-.5);}catch(e){return null;}
+}
+/* Most photo tiles are cut out of 2048 px sheets, which keeps the page to a few hundred files:
+   a15_x_y holds the z17 tiles of one z15 tile; a14_x_y the sixteen z16 tiles of one z14 tile (z15, and for the
+   snow-free photo z14, are the same sheet scaled down); a11_x_y the sixteen z13 tiles of one z11 tile. */
+const sheets=new Map(),SH={17:2,16:2,15:1,14:0,13:2};
+function sheet(kind,z,x,y){
+  const k=kind+'/a'+z+'_'+x+'_'+y;let p=sheets.get(k);
+  if(p){sheets.delete(k);sheets.set(k,p);return p;}                       // most recently used last
+  p=fetch(k+'.webp').then(r=>{if(!r.ok)throw new Error('sheet '+k+' '+r.status);return r.blob();}).then(b=>createImageBitmap(b));
+  sheets.set(k,p);p.catch(()=>sheets.delete(k));
+  if(sheets.size>7)sheets.delete(sheets.keys().next().value);
+  return p;
+}
+async function cut(kind,z,x,y){
+  const sh=SH[z],sz=2048>>sh,m=(1<<sh)-1,bmp=await sheet(kind,z-sh,x>>sh,y>>sh);
+  if(sz===512)return createImageBitmap(bmp,(x&m)*sz,(y&m)*sz,sz,sz);
+  try{return await createImageBitmap(bmp,(x&m)*sz,(y&m)*sz,sz,sz,{resizeWidth:512,resizeHeight:512,resizeQuality:'high'});}
+  catch(e){const c=document.createElement('canvas');c.width=c.height=512;c.getContext('2d').drawImage(bmp,(x&m)*sz,(y&m)*sz,sz,sz,0,0,512,512);return createImageBitmap(c);}
+}
+maplibregl.addProtocol('hkb',async(params,abort)=>{
+  const [kind,key]=params.url.slice(6).split('/'),[z,x,y]=key.split('_').map(Number),out=()=>{throw new Error('outside the mapped area');};
+  if(kind!=='dem'){
+    const cutIt=z===17?FINE.has(x+'_'+y):z>=15||(z===14&&kind==='raw')?inZ14(z,x,y):z===13&&kind==='img'&&inBlock(CORE,z,x,y);
+    if(cutIt)return {data:await cut(kind,z,x,y)};
+    if(kind!=='img'||z>=15||z===13)out();
+  }
+  const own=kind==='img'?(z===14?Z14.has(x+'_'+y):z===12?inBlock(CORE,z,x,y):inBlock(CTX,z,x,y))
+    :z===14?Z14.has(x+'_'+y):z===13?T13.has(x+'_'+y):z===12?inBlock(CORE,z,x,y):z>=10?inBlock(CTX,z,x,y):coarse(z,x,y);
+  if(own){const r=await fetch(kind+'/'+key+'.webp',{signal:abort.signal});if(!r.ok)throw new Error('tile '+key+' '+r.status);return {data:await r.arrayBuffer()};}
+  if(kind==='dem'&&z===12&&inBlock(CTX,z,x,y))return {data:await upsampledDem(x,y)};
+  out();
+});
+
+/* ---------- map ---------- */
+const lineW=(a,b,c)=>['interpolate',['exponential',1.5],['zoom'],10,a,13,b,15.5,c];
+const pick=(k,on,off)=>['case',['boolean',['feature-state',k],false],on,off];
+const lineSel=(s,n)=>lineW(pick('sel',s[0],n[0]),pick('sel',s[1],n[1]),pick('sel',s[2],n[2]));
+const byDiff=['match',['get','d'],'easy','#12a876','mid','#cf2f2f','hard','#1d1d1d','#5f6577'];
+const flag=k=>['boolean',['feature-state',k],false];
+const empty={type:'FeatureCollection',features:[]};
+const round={'line-cap':'round','line-join':'round'};
+const B14=setBounds(Z14,14),B17=setBounds(FINE,17);
+const photo=(kind,lo,hi,b)=>({type:'raster',tiles:['hkb://'+kind+'/{z}_{x}_{y}'],tileSize:256,minzoom:lo,maxzoom:hi,bounds:b});
+const sharp=c=>{const n=2**14,s=Math.sin(c[1]*Math.PI/180);return Z14.has(Math.floor((c[0]+180)/360*n)+'_'+Math.floor((.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n));};   // is this point inside the detailed tiles?
+const demSpec={type:'raster-dem',tiles:['hkb://dem/{z}_{x}_{y}'],tileSize:256,minzoom:7,maxzoom:14,encoding:'terrarium',bounds:bounds(CTX)};
+const idx=n=>['==',['%',['get','e'],n],0];
+const map=new maplibregl.Map({
+  container:'map',attributionControl:false,maxPitch:72,minZoom:9.6,maxZoom:17.6,clickTolerance:6,
+  pixelRatio:Math.min(window.devicePixelRatio||1,2),            // sharper than this costs smoothness on phones
+  maxBounds:[[137.50,36.37],[138.12,37.08]],
+  center:HOME.center,zoom:HOME.zoom-.5,pitch:0,bearing:0,
+  style:{version:8,
+    sky:{'sky-color':'#a8c4ea','horizon-color':'#e6ecf5','fog-color':'#e6ecf5','sky-horizon-blend':.8,'horizon-fog-blend':.9,'fog-ground-blend':.2,'atmosphere-blend':0},
+    sources:{
+      ctx:{type:'raster',tiles:['hkb://img/{z}_{x}_{y}'],tileSize:256,minzoom:10,maxzoom:11,bounds:bounds(CTX)},
+      core:{type:'raster',tiles:['hkb://img/{z}_{x}_{y}'],tileSize:256,minzoom:12,maxzoom:13,bounds:bounds(CORE)},
+      hi:photo('img',14,16,B14),fine:photo('img',17,17,B17),               // winter, 1 m and 0.5 m
+      rawhi:photo('raw',14,16,B14),rawfine:photo('raw',17,17,B17),         // the aerial photo as it was taken, no snow
+      dem:demSpec,dem2:{...demSpec},                      // the same tiles twice: one drives the 3D surface, one the elevation tint
+      ct:{type:'geojson',data:empty},'ct-hi':{type:'geojson',data:empty},
+      runs:{type:'geojson',data:empty,promoteId:'id'},
+      lifts:{type:'geojson',data:empty},
+      mine:{type:'geojson',data:empty,promoteId:'id'},
+      draw:{type:'geojson',data:empty}
+    },
+    terrain:{source:'dem',exaggeration:1},
+    layers:[
+      {id:'bg',type:'background',paint:{'background-color':'#e6ecf5'}},
+      {id:'ctx',type:'raster',source:'ctx',paint:{'raster-fade-duration':200}},
+      {id:'core',type:'raster',source:'core',paint:{'raster-fade-duration':200}},
+      {id:'hi',type:'raster',source:'hi',paint:{'raster-fade-duration':200}},
+      {id:'fine',type:'raster',source:'fine',paint:{'raster-fade-duration':200}},
+      {id:'rawhi',type:'raster',source:'rawhi',layout:{visibility:'none'},paint:{'raster-fade-duration':200}},
+      {id:'rawfine',type:'raster',source:'rawfine',layout:{visibility:'none'},paint:{'raster-fade-duration':200}},
+      {id:'relief',type:'color-relief',source:'dem2',layout:{visibility:'none'},paint:{'color-relief-color':['interpolate',['linear'],['elevation'],...RAMP.flat()]}},
+      {id:'shade',type:'hillshade',source:'dem2',layout:{visibility:'none'},paint:{'hillshade-exaggeration':.5,'hillshade-shadow-color':'#2e2e3a','hillshade-highlight-color':'#fff','hillshade-accent-color':'#494949','hillshade-illumination-direction':315}},
+      {id:'ct',type:'line',source:'ct',layout:{visibility:'none'},paint:{'line-color':'#1d1d1d','line-opacity':['case',idx(500),.42,.2],'line-width':['case',idx(500),1.1,.6]}},
+      {id:'ct-hi',type:'line',source:'ct-hi',minzoom:13.2,layout:{visibility:'none'},paint:{'line-color':'#1d1d1d','line-opacity':['case',idx(50),.4,.16],'line-width':['case',idx(50),1,.5]}},
+      /* the resorts' runs and lifts stay quiet until one is picked */
+      {id:'lifts',type:'line',source:'lifts',minzoom:11,paint:{'line-color':'#191919','line-opacity':.42,'line-width':lineW(.4,.8,1.5),'line-dasharray':[3,2]}},
+      {id:'runs-fav',type:'line',source:'runs',layout:round,paint:{'line-color':'#9680ff','line-width':lineW(3.4,7,12),'line-opacity':['case',flag('fav'),.95,0]}},
+      {id:'runs-case',type:'line',source:'runs',layout:round,paint:{'line-color':'#fff','line-width':lineSel([4,8.5,14],[1.3,2.8,5]),'line-opacity':pick('sel',.95,.5)}},
+      {id:'runs',type:'line',source:'runs',layout:round,paint:{'line-color':byDiff,'line-width':lineSel([2.2,5,9],[.6,1.4,2.6]),'line-opacity':pick('sel',1,.82)}},
+      {id:'runs-hit',type:'line',source:'runs',paint:{'line-color':'#000','line-opacity':.001,'line-width':16}},
+      /* what you drew */
+      {id:'mine-case',type:'line',source:'mine',layout:round,paint:{'line-color':'#191919','line-width':lineSel([5,9.5,15],[3.4,6.4,10.5])}},
+      {id:'mine',type:'line',source:'mine',layout:round,paint:{'line-color':pick('sel','#ffffff','#9680ff'),'line-width':lineSel([3,6.5,11],[2,4,7])}},
+      {id:'mine-hit',type:'line',source:'mine',paint:{'line-color':'#000','line-opacity':.001,'line-width':18}},
+      {id:'draw-case',type:'line',source:'draw',filter:['==',['geometry-type'],'LineString'],layout:round,paint:{'line-color':'#191919','line-width':6.5}},
+      {id:'draw-line',type:'line',source:'draw',filter:['==',['geometry-type'],'LineString'],layout:round,paint:{'line-color':'#9680ff','line-width':4}},
+      {id:'draw-pts',type:'circle',source:'draw',filter:['==',['geometry-type'],'Point'],paint:{'circle-radius':['case',['get','end'],7,5],'circle-color':['case',['get','end'],'#9680ff','#ffffff'],'circle-stroke-color':'#191919','circle-stroke-width':2,'circle-pitch-alignment':'viewport'}}
+    ]}
+});
+map.on('error',()=>{});
+const ready=new Promise(r=>map.once('load',r));
+const fs=(id,st)=>{try{map.setFeatureState({source:'runs',id},st);}catch(e){}};
+const fsm=(id,st)=>{try{map.setFeatureState({source:'mine',id},st);}catch(e){}};
+const focus=on=>{try{map.setPaintProperty('runs','line-opacity',on?pick('sel',1,.34):pick('sel',1,.82));map.setPaintProperty('runs-case','line-opacity',on?pick('sel',.95,.2):pick('sel',.95,.5));}catch(e){}};
+map.addControl(new maplibregl.NavigationControl({showZoom:true,visualizePitch:true}),'top-right');
+map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:[
+  'Snow image: Copernicus Sentinel-2, 19 Jan 2025',
+  'At the ten resorts, the snow-free photo, the fine detail blended into the snow view and the laser-scan terrain: <a href="https://maps.gsi.go.jp/development/ichiran.html">GSI aerial photo and DEM5A</a>, processed',
+  'Elevation: <a href="https://maps.gsi.go.jp/development/ichiran.html">GSI tiles</a>, processed',
+  'Runs and lifts: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors via <a href="https://openskimap.org">OpenSkiMap</a>']}),'top-right');
+{const a=document.querySelector('.maplibregl-ctrl-attrib');if(a){a.classList.remove('maplibregl-compact-show');a.removeAttribute('open');}}
+const stage=$('stage');
+const far=()=>stage.classList.toggle('z-far',map.getZoom()<11.6);
+map.on('zoom',far);
+const busy=()=>stage.classList.toggle('busy',!$('detail').hidden||!$('panel').hidden||!$('modebar').hidden);
+/* The part of the screen the cards leave free. The map itself is never padded, so pinching and turning always pivot on the middle of the screen. */
+const pad=()=>{
+  const el=[$('detail'),$('panel'),$('modebar')].find(e=>!e.hidden);
+  if(wide())return {left:el&&el!==$('modebar')?el.offsetWidth+40:0,top:110,right:60,bottom:el===$('modebar')?el.offsetHeight+40:90};
+  return {left:0,right:0,top:100,bottom:el?Math.min(el.offsetHeight+16,stage.offsetHeight*.62):80};
+};
+/* Camera moves are stepped with jumpTo: in this MapLibre version easeTo leaves the centre's ground height stale over
+   terrain, which aims the camera below the slope. jumpTo lets every frame re-read the height under the centre. */
+let flight=0;
+const stopFlight=()=>{cancelAnimationFrame(flight);flight=0;};
+function fly(to,ms){
+  stopFlight();
+  const c0=map.getCenter(),z0=map.getZoom(),b0=map.getBearing(),t0=map.getPitch();
+  const c1=to.center||[c0.lng,c0.lat],z1=to.zoom==null?z0:to.zoom,t1=to.pitch==null?t0:to.pitch,db=to.bearing==null?0:((to.bearing-b0+540)%360)-180;
+  const mix=(a,b,k)=>a+(b-a)*k;
+  const at=k=>map.jumpTo({center:[mix(c0.lng,c1[0],k),mix(c0.lat,c1[1],k)],zoom:mix(z0,z1,k),bearing:b0+db*k,pitch:mix(t0,t1,k)});
+  if(calm||!ms)return at(1);
+  const t=performance.now();
+  const step=now=>{const k=Math.min(1,(now-t)/ms);at(k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2);flight=k<1?requestAnimationFrame(step):0;};
+  flight=requestAnimationFrame(step);
+}
+let touched=false;
+for(const ev of ['pointerdown','wheel','touchstart'])$('map').addEventListener(ev,()=>{touched=true;stopFlight();},{capture:true,passive:true});   // a hand on the map always wins over a camera move
+map.on('moveend',()=>{if(map._elevationFreeze&&!map.isMoving())map._elevationFreeze=false;});   // same quirk, after the compass or a double tap
+/* Camera that looks uphill along `brg` and fits a set of points into the free part of the screen. */
+function frame(cs,brg,pitch,maxZoom,drop){
+  const lat0=cs[0][1],kx=111320*Math.cos(lat0*Math.PI/180),ky=110540,t=brg*Math.PI/180,sn=Math.sin(t),cn=Math.cos(t);
+  let f0=1e9,f1=-1e9,c0=1e9,c1=-1e9;
+  for(const c of cs){const x=(c[0]-cs[0][0])*kx,y=(c[1]-lat0)*ky,f=x*sn+y*cn,q=x*cn-y*sn;f0=Math.min(f0,f);f1=Math.max(f1,f);c0=Math.min(c0,q);c1=Math.max(c1,q);}
+  const pd=pad(),pr=pitch*Math.PI/180,m0=78271.517*Math.cos(lat0*Math.PI/180);
+  const w=Math.max(120,stage.offsetWidth-pd.left-pd.right),h=Math.max(120,stage.offsetHeight-pd.top-pd.bottom);
+  const fit=Math.max((c1-c0)/(w*.78),((f1-f0)*Math.cos(pr)+(drop||0)*Math.sin(pr))/(h*.7),1);
+  const zoom=Math.min(maxZoom,Math.log2(m0/fit)),mpp=m0/2**zoom;
+  const f=(f0+f1)/2+(pd.top-pd.bottom)/2*mpp/Math.cos(pr),q=(c0+c1)/2-(pd.left-pd.right)/2*mpp;      // slide the centre so the target sits in the free area
+  return {center:[cs[0][0]+(f*sn+q*cn)/kx,lat0+(f*cn-q*sn)/ky],zoom,bearing:brg,pitch};
+}
+const labels=[];                               // in priority order: the highest summits win a crowded spot
+const label=(cls,html,c)=>{const el=document.createElement('div');el.className='lbl '+cls;const s=document.createElement('span');s.append(...html);el.append(s);labels.push(el);
+  return new maplibregl.Marker({element:el,anchor:'bottom',opacityWhenCovered:'0'}).setLngLat(c).addTo(map);};
+for(const p of [...PEAKS].sort((a,b)=>b.h-a.h)){const b=document.createElement('b');b.textContent=nf(p.h)+' m';label('pk',[p.n,b],p.c);}
+let cullAt=0;
+function cull(){
+  const placed=[];
+  for(const el of labels){
+    const r=el.firstElementChild.getBoundingClientRect();
+    if(!r.width||el.style.opacity==='0'){el.classList.remove('hid');continue;}
+    const hit=placed.some(q=>!(r.right+6<q.left||r.left-6>q.right||r.bottom+3<q.top||r.top-3>q.bottom));
+    el.classList.toggle('hid',hit);if(!hit)placed.push(r);
+  }
+}
+map.on('move',()=>{const n=performance.now();if(n-cullAt>250){cullAt=n;cull();}});
+map.on('idle',cull);
+
+/* ---------- runs ---------- */
+let RUNS=[],byId=new Map(),areaStats=[],areaIdx=-1,probe=null;
+let sel=null;                                  // what the card shows: {t:'run'|'own'|'poi', id}
+const bearing=(a,b)=>{const y=Math.sin((b[0]-a[0])*Math.PI/180)*Math.cos(b[1]*Math.PI/180),
+  x=Math.cos(a[1]*Math.PI/180)*Math.sin(b[1]*Math.PI/180)-Math.sin(a[1]*Math.PI/180)*Math.cos(b[1]*Math.PI/180)*Math.cos((b[0]-a[0])*Math.PI/180);
+  return Math.atan2(y,x)*180/Math.PI;};
+const mean=cs=>[cs.reduce((t,c)=>t+c[0],0)/cs.length,cs.reduce((t,c)=>t+c[1],0)/cs.length];
+const dist=(a,b)=>{const la=(a[1]+b[1])/2*Math.PI/180;return Math.hypot((b[0]-a[0])*Math.PI/180*Math.cos(la)*6371008.8,(b[1]-a[1])*Math.PI/180*6371008.8);};
+const lineLen=c=>{let s=0;for(let i=1;i<c.length;i++)s+=dist(c[i-1],c[i]);return s;};
+const runName=r=>r.n||r.j||(DIFF[r.d]||DIFF.unknown)[1]+(r.park?' park line':' run');
+const areaName=r=>r.a>=0?AREAS[r.a].name:'Hakuba Valley';
+const dropProbe=()=>{if(probe){probe.remove();probe=null;}};
+
+async function loadData(){
+  const [runs,lifts]=await Promise.all(['runs.json','lifts.json'].map(u=>fetch(u).then(r=>{if(!r.ok)throw new Error(u+' '+r.status);return r.json();})));
+  RUNS=runs;byId=new Map(runs.map(r=>[r.id,r]));
+  areaStats=AREAS.map((a,i)=>{const rr=runs.filter(r=>r.a===i);
+    return {runs:rr,up:bearing(mean(rr.map(r=>r.c[r.c.length-1])),mean(rr.map(r=>r.c[0]))),
+      top:Math.max(...rr.map(r=>r.top)),bot:Math.min(...rr.map(r=>r.bot))};});
+  const put=()=>{
+    map.getSource('runs').setData({type:'FeatureCollection',features:runs.map(r=>({type:'Feature',properties:{id:r.id,d:(DIFF[r.d]||DIFF.unknown)[0]},geometry:{type:'LineString',coordinates:r.c}}))});
+    map.getSource('lifts').setData({type:'FeatureCollection',features:lifts.map(l=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:l.c}}))});
+    for(const id of favs.keys())if(byId.has(id))fs(id,{fav:true});
+    if(sel&&sel.t==='run'){fs(sel.id,{sel:true});focus(true);}
+  };
+  ready.then(put);
+  AREAS.map((a,i)=>[a,areaStats[i]]).filter(q=>q[1].runs.length).sort((p,q)=>q[1].runs.length-p[1].runs.length)
+    .forEach(([a,s])=>{const top=s.runs.reduce((m,r)=>r.top>m.top?r:m);label('ar',[a.name],top.c[0]);});
+  renderSaved();
+}
+
+/* ---------- what you save: favorite runs, your places, your own runs. This device first, your private store when signed in ---------- */
+const LS='hakuba-runs.v1.favs',LSOPS='hakuba-runs.v1.ops',LSM='hakuba-runs.v1.mine',LSMO='hakuba-runs.v1.mops';
+const favs=new Map(),ops=new Map(),mine=new Map(),mops=new Map();let col=null,synced=false,flushing=false;
+const readLS=(k,m)=>{try{for(const [id,v] of Object.entries(JSON.parse(localStorage.getItem(k)||'{}')))m.set(id,v);}catch(e){}};
+const writeLS=(k,m)=>{try{localStorage.setItem(k,JSON.stringify(Object.fromEntries(m)));}catch(e){}};
+const fin=n=>typeof n==='number'&&isFinite(n);
+function clean(v){                             // a stored place or run, checked before it is trusted
+  if(!v||typeof v!=='object')return null;
+  const name=String(v.name==null?'':v.name).slice(0,60),at=+v.at||0;
+  if(v.kind==='poi'&&fin(+v.lng)&&fin(+v.lat))return {kind:'poi',name:name||'Place',lng:+v.lng,lat:+v.lat,ele:v.ele!=null&&fin(+v.ele)?+v.ele:null,at};
+  if(v.kind==='run'&&Array.isArray(v.c)){
+    const flat=v.c.length&&!Array.isArray(v.c[0]),c=[];
+    if(flat)for(let i=0;i+1<v.c.length;i+=2)c.push([+v.c[i],+v.c[i+1]]);else for(const p of v.c)if(Array.isArray(p))c.push([+p[0],+p[1]]);
+    const ok=c.filter(p=>fin(p[0])&&fin(p[1])).slice(0,400);
+    if(ok.length>1)return {kind:'run',name:name||'My run',c:ok,at};
+  }
+  return null;
+}
+const stored=it=>it.kind==='run'?{kind:'run',name:it.name,c:it.c.flat(),at:it.at}:it;   // the store takes flat lists
+readLS(LS,favs);readLS(LSOPS,ops);readLS(LSM,mine);readLS(LSMO,mops);
+for(const [id,v] of [...mine]){const c=clean(v);c?mine.set(id,c):mine.delete(id);}
+const paintFav=(id,on)=>{if(byId.has(id))fs(id,{fav:on});};
+function toggleFav(id){
+  const on=!favs.has(id);on?favs.set(id,Date.now()):favs.delete(id);
+  writeLS(LS,favs);ops.set(id,on);writeLS(LSOPS,ops);paintFav(id,on);renderSaved();flush();
+}
+function putMine(id,item){mine.set(id,item);writeLS(LSM,mine);mops.set(id,'put');writeLS(LSMO,mops);paintMine();renderSaved();flush();}
+function delMine(id){mine.delete(id);meas.delete(id);writeLS(LSM,mine);mops.set(id,'del');writeLS(LSMO,mops);paintMine();renderSaved();flush();}
+async function flush(){
+  if(!col||!synced||flushing)return;flushing=true;let again=false;
+  const lost=e=>!!e&&(e.code==='revoked'||e.code==='not_granted');
+  try{
+    for(const [id,on] of [...ops]){
+      try{on?await col.doc(id).set({kind:'fav',at:favs.get(id)||Date.now()}):await col.doc(id).delete();}
+      catch(e){if(lost(e)||(e&&e.code==='invalid_argument')){col=null;setSync(false);}return;}
+      if(ops.get(id)===on){ops.delete(id);writeLS(LSOPS,ops);}else again=true;
+    }
+    for(const [id,op] of [...mops]){
+      const item=mine.get(id);
+      try{op==='put'&&item?await col.doc(id).set(stored(item)):await col.doc(id).delete();}
+      catch(e){if(lost(e)){col=null;setSync(false);return;}if(!(e&&e.code==='invalid_argument'))return;}   // one entry the store will not take stays on this device
+      if(mops.get(id)===op&&mine.get(id)===item){mops.delete(id);writeLS(LSMO,mops);}else again=true;
+    }
+  }finally{flushing=false;if(again&&col)setTimeout(flush,0);}
+}
+const setSync=on=>{$('sync').textContent=on?'Saved to your Claude account, private to you.':'Saved on this device.';};
+async function initSync(){
+  if(!window.claude||!window.claude.use)return;
+  const [db,user]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);
+  const uid=db&&user?await user.id():null;if(!uid)return;
+  col=db.collection('data/users/'+uid);
+  col.onSnapshot(snap=>{
+    if(snap.metadata.fromCache)return;                 // wait for the store's own answer before trusting it
+    const prevF=new Map(favs),before=new Set(favs.keys()),prevM=new Map(mine);favs.clear();mine.clear();
+    for(const d of snap.docs){const v=d.exists&&d.data();if(!v)continue;
+      if(v.kind==='fav')favs.set(d.id,+v.at||0);else{const it=clean(v);if(it)mine.set(d.id,it);}}
+    for(const [id,on] of ops)on?(favs.has(id)||favs.set(id,prevF.get(id)||Date.now())):favs.delete(id);   // edits not yet stored still stand
+    for(const [id,op] of mops)op==='put'?(prevM.has(id)&&mine.set(id,prevM.get(id))):mine.delete(id);
+    writeLS(LS,favs);writeLS(LSM,mine);
+    for(const id of new Set([...before,...favs.keys()]))paintFav(id,favs.has(id));
+    if(sel&&sel.t!=='run'&&!mine.has(sel.id))closeDetail();
+    synced=true;setSync(true);paintMine();renderSaved();flush();
+  },()=>{col=null;setSync(false);});
+}
+
+/* ---------- your places and runs on the map ---------- */
+const pins=new Map(),meas=new Map();let skipClick=0;
+function paintMine(){
+  const feats=[];
+  for(const [id,it] of mine)if(it.kind==='run')feats.push({type:'Feature',properties:{id},geometry:{type:'LineString',coordinates:it.c}});
+  ready.then(()=>{map.getSource('mine').setData({type:'FeatureCollection',features:feats});if(sel&&sel.t==='own')fsm(sel.id,{sel:true});});
+  for(const [id,m] of pins)if(!mine.has(id)||mine.get(id).kind!=='poi'){m.remove();pins.delete(id);}
+  for(const [id,it] of mine){
+    if(it.kind!=='poi')continue;
+    let m=pins.get(id);
+    if(!m){
+      const el=document.createElement('button');el.type='button';el.className='poi';el.append(document.createElement('span'));
+      el.addEventListener('click',ev=>{if(mode)return;ev.stopPropagation();skipClick=performance.now();openOwn(id,false);});
+      m=new maplibregl.Marker({element:el,anchor:'bottom',offset:[0,5]}).setLngLat([it.lng,it.lat]).addTo(map);pins.set(id,m);
+    }
+    const el=m.getElement();el.firstChild.textContent=it.name;el.setAttribute('aria-label','Your place: '+it.name);
+    el.classList.toggle('sel',!!sel&&sel.id===id);
+  }
+}
+async function measure(c){                     // altitudes along a line you drew, read from the elevation files every 8 m
+  const pts=[c[0]];
+  for(let i=1;i<c.length;i++){const a=c[i-1],b=c[i],n=Math.max(1,Math.ceil(dist(a,b)/8));for(let k=1;k<=n;k++)pts.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n]);}
+  const e=await Promise.all(pts.map(p=>elevAt(p[0],p[1])));
+  if(e.some(v=>v==null))return null;
+  const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+dist(pts[i-1],pts[i]));
+  const L=cum[cum.length-1];let mx=0,j=0;
+  for(let i=0;i<pts.length;i++){while(cum[i]-cum[j]>60)j++;if(i>j&&cum[i]-cum[j]>=40)mx=Math.max(mx,Math.abs(e[i]-e[j])/(cum[i]-cum[j]));}
+  let top=-1e9,bot=1e9;for(const v of e){if(v>top)top=v;if(v<bot)bot=v;}
+  const N=48,p=[];
+  for(let k=0,i=0;k<N;k++){const d=L*k/(N-1);while(i<cum.length-2&&cum[i+1]<d)i++;const s=cum[i+1]-cum[i],t=s>0?Math.min(1,Math.max(0,(d-cum[i])/s)):0;p.push(Math.round(e[i]+(e[i+1]-e[i])*t));}
+  return {len:L,top:Math.round(top),bot:Math.round(bot),drop:Math.round(top-bot),avg:Math.atan2(top-bot,Math.max(L,1))*180/Math.PI,max:Math.atan(mx)*180/Math.PI,p};
+}
+const stats=(id,it)=>{let p=meas.get(id);if(!p){p=measure(it.c).catch(()=>null);meas.set(id,p);}return p;};
+const newId=k=>k+'-'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const nextName=(kind,base)=>{let n=1;const used=new Set([...mine.values()].filter(v=>v.kind===kind).map(v=>v.name));while(used.has(base+' '+n))n++;return base+' '+n;};
+
+/* ---------- adding: tap to pin a place, tap along a line to draw a run ---------- */
+let mode=null,draft=[];                        // 'poi' | 'draw'; draft holds [lng,lat,metres]
+function paintDraft(){
+  const f=draft.map((p,i)=>({type:'Feature',properties:{end:i===draft.length-1},geometry:{type:'Point',coordinates:[p[0],p[1]]}}));
+  if(draft.length>1)f.unshift({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:draft.map(p=>[p[0],p[1]])}});
+  ready.then(()=>map.getSource('draw').setData({type:'FeatureCollection',features:f}));
+  if(mode!=='draw')return;
+  const n=draft.length,hs=draft.map(p=>p[2]).filter(v=>v!=null);
+  $('mbStat').textContent=n<2?(n?'1 point':''):km(lineLen(draft))+(hs.length===n?' · '+nf(Math.max(...hs)-Math.min(...hs))+' m drop':'');
+  $('mbHint').textContent=n?n<2?'Keep tapping down the line. Two points make a run.':'Add as many points as the line needs, then save.':'Tap where the run starts, at the top, then tap your way down.';
+  $('mbUndo').disabled=!n;$('mbDone').disabled=n<2;
+}
+function setMode(m){
+  if(m){closeDetail();closePanel();dropProbe();}
+  mode=m;if(m!=='draw')draft=[];
+  $('modebar').hidden=!m;stage.classList.toggle('adding',!!m);
+  m?map.doubleClickZoom.disable():map.doubleClickZoom.enable();
+  if(m==='poi'){$('mbTitle').textContent='Add a place';$('mbStat').textContent='';$('mbHint').textContent='Tap the exact spot on the map. You can name it afterwards.';}
+  if(m==='draw')$('mbTitle').textContent='Draw a run';
+  $('mbUndo').hidden=$('mbDone').hidden=m!=='draw';
+  paintDraft();busy();
+}
+async function addVertex(ll){
+  if(draft.length>=400)return;
+  const p=[+ll.lng.toFixed(6),+ll.lat.toFixed(6),null];draft.push(p);paintDraft();
+  const h=await elevAt(p[0],p[1]);p[2]=h==null?null:h;if(mode==='draw')paintDraft();
+}
+async function addPoi(ll){
+  const lng=+ll.lng.toFixed(6),lat=+ll.lat.toFixed(6),id=newId('poi');
+  setMode(null);
+  const h=await elevAt(lng,lat);
+  putMine(id,{kind:'poi',name:nextName('poi','Place'),lng,lat,ele:h==null?null:Math.round(h),at:Date.now()});
+  openOwn(id,false);
+}
+function finishDraw(){
+  if(draft.length<2)return;
+  const c=draft.map(p=>[p[0],p[1]]),a=draft[0][2],b=draft[draft.length-1][2];
+  if(a!=null&&b!=null&&a<b)c.reverse();        // top first, whichever way it was drawn
+  const id=newId('own');setMode(null);
+  putMine(id,{kind:'run',name:nextName('run','My run'),c,at:Date.now()});
+  openOwn(id,false);
+}
+$('tPoi').onclick=()=>setMode('poi');
+$('tDraw').onclick=()=>setMode('draw');
+$('mbCancel').onclick=()=>setMode(null);
+$('mbUndo').onclick=()=>{draft.pop();paintDraft();};
+$('mbDone').onclick=finishDraw;
+addEventListener('keydown',e=>{if(e.key!=='Escape'||e.target.matches('input'))return;if(mode)setMode(null);else if(!$('panel').hidden)closePanel();else if(sel)closeDetail();});
+
+/* ---------- the Saved list ---------- */
+function row(kind,id,mark,name,sub,numTxt,small,starred){
+  const r=document.createElement('div');r.className='row';
+  const main=document.createElement('button');main.className='row-main';main.dataset.kind=kind;main.dataset.id=id;
+  const dm=document.createElement('i');dm.className='dm';dm.dataset.d=mark;
+  const txt=document.createElement('span');txt.className='row-txt';
+  const nm=document.createElement('span');nm.className='row-name';nm.textContent=name;
+  const sb=document.createElement('span');sb.className='row-sub';sb.textContent=sub;txt.append(nm,sb);
+  const num=document.createElement('span');num.className='row-num';num.textContent=numTxt;
+  if(small){const sm=document.createElement('small');sm.textContent=small;num.append(sm);}
+  main.append(dm,txt,num);r.append(main);
+  if(starred){const st=document.createElement('button');st.className='star';st.dataset.id=id;st.innerHTML=STAR;st.setAttribute('aria-label','Remove '+name+' from favorites');r.append(st);}
+  return r;
+}
+function renderSaved(){
+  const fav=[...favs.keys()].map(id=>byId.get(id)).filter(Boolean).sort((a,b)=>favs.get(b.id)-favs.get(a.id));
+  const own=[...mine].filter(q=>q[1].kind==='run').sort((a,b)=>b[1].at-a[1].at),poi=[...mine].filter(q=>q[1].kind==='poi').sort((a,b)=>b[1].at-a[1].at);
+  $('savedCount').textContent=(RUNS.length?fav.length:favs.size)+own.length+poi.length;
+  if(sel&&sel.t==='run'){const on=favs.has(sel.id);$('dSave').setAttribute('aria-pressed',on);$('dSave').lastElementChild.textContent=on?'Saved':'Save run';}
+  if($('panel').hidden)return;
+  const list=$('list'),keep=list.scrollTop;list.textContent='';
+  if(!fav.length&&!own.length&&!poi.length){
+    const e=document.createElement('div');e.className='empty';const b=document.createElement('b');b.textContent='Nothing saved yet.';
+    e.append(b,'Tap a run on the mountain and hit Save run, or use Add place and Draw run to put your own spots and lines on the map.');list.append(e);return;}
+  const sec=t=>{const h=document.createElement('h3');h.className='sec';h.textContent=t;list.append(h);};
+  if(own.length){sec('Your runs');for(const [id,it] of own)list.append(row('own',id,'mine',it.name,'Drawn by you',km(lineLen(it.c)),''));}
+  if(poi.length){sec('Your places');for(const [id,it] of poi)list.append(row('own',id,'mine',it.name,it.lat.toFixed(4)+', '+it.lng.toFixed(4),it.ele==null?'':nf(it.ele)+' m',''));}
+  if(fav.length){sec('Favorite runs');for(const r of fav)list.append(row('run',r.id,(DIFF[r.d]||DIFF.unknown)[0],runName(r),areaName(r)+' · '+(DIFF[r.d]||DIFF.unknown)[1]+' · '+km(r.len),nf(r.drop)+' m','from '+nf(r.top)+' m',true));}
+  list.scrollTop=keep;
+}
+$('list').addEventListener('click',e=>{
+  const st=e.target.closest('.star');if(st)return toggleFav(st.dataset.id);
+  const m=e.target.closest('.row-main');if(!m)return;
+  m.dataset.kind==='run'?select(m.dataset.id,true):openOwn(m.dataset.id,true);
+});
+function openPanel(){closeDetail();$('panel').hidden=false;$('tSaved').setAttribute('aria-expanded','true');busy();renderSaved();}
+function closePanel(){$('panel').hidden=true;$('tSaved').setAttribute('aria-expanded','false');busy();}
+$('tSaved').onclick=openPanel;$('pClose').onclick=closePanel;
+
+/* ---------- resort chips ---------- */
+function setArea(i,move){
+  areaIdx=i;
+  for(const c of $('chips').children)c.setAttribute('aria-pressed',+c.dataset.area===i);
+  $('barMeta').textContent=i<0?RUNS.length+' runs. '+AREAS.length+' resorts. One valley.':AREAS[i].name+'. '+areaStats[i].runs.length+' runs, '+nf(areaStats[i].bot)+' to '+nf(areaStats[i].top)+' m.';
+  if(!move)return;
+  if(i<0)fly(HOME,2200);
+  else{const a=areaStats[i],cs=a.runs.flatMap(r=>r.c);fly(frame(cs,a.up,60,14.6,a.top-a.bot),2200);}
+}
+$('chips').addEventListener('click',e=>{const c=e.target.closest('.chip');if(!c)return;closeDetail();closePanel();setArea(+c.dataset.area,true);c.scrollIntoView({behavior:calm?'auto':'smooth',inline:'center',block:'nearest'});});
+
+/* ---------- the card: a resort's run, a run you drew, or a place you pinned ---------- */
+let profRun=null,profIdx=-1,delArmed=false;
+const num=(el,v,u)=>{el.textContent=v;if(u){const s=document.createElement('small');s.textContent=u;el.append(s);}};
+const resetDelete=()=>{delArmed=false;$('dDelete').textContent='Delete';};
+function clearSel(){
+  if(!sel)return;
+  if(sel.t==='run'){fs(sel.id,{sel:false});focus(false);}
+  if(sel.t==='own')fsm(sel.id,{sel:false});
+  const pin=pins.get(sel.id);sel=null;if(pin)pin.getElement().classList.remove('sel');
+}
+function openCard(kind){
+  closePanel();
+  $('dName').hidden=kind!=='run';$('dInput').hidden=kind==='run';$('dSave').hidden=kind!=='run';$('dDelete').hidden=kind==='run';
+  $('more').hidden=$('dMore').hidden=kind==='poi';
+  $('lTop').textContent=kind==='poi'?'Altitude':'Top';$('lBot').textContent=kind==='poi'?'Latitude':'Bottom';$('lDrop').textContent=kind==='poi'?'Longitude':'Vertical drop';
+  const det=$('detail');det.classList.toggle('is-poi',kind==='poi');resetDelete();
+  det.hidden=false;det.scrollTop=0;busy();
+}
+function fillStats(r){
+  const m=v=>v==null?['–','']:[nf(v),'m'];
+  num($('sTop'),...m(r.top));num($('sBot'),...m(r.bot));num($('sDrop'),...m(r.drop));
+  num($('sLen'),r.len>=1000?(r.len/1000).toFixed(1):nf(r.len),r.len>=1000?'km':'m');
+  num($('sAvg'),r.avg==null?'–':r.avg.toFixed(0),r.avg==null?'':'°');num($('sMax'),r.max==null?'–':r.max.toFixed(0),r.max==null?'':'°');
+}
+function select(id,move){
+  const r=byId.get(id);if(!r)return;
+  clearSel();sel={t:'run',id};fs(id,{sel:true});focus(true);dropProbe();
+  const d=DIFF[r.d]||DIFF.unknown;
+  $('dMark').dataset.d=d[0];$('dMeta').textContent=d[1]+' · '+areaName(r);
+  $('dName').textContent=runName(r);
+  const ja=r.n&&r.j?r.j:'';$('dJa').textContent=ja;$('dJa').hidden=!ja;
+  fillStats(r);
+  const tags=$('dTags');tags.textContent='';
+  for(const t of [r.lidar&&'Laser-scan altitudes',r.lit&&'Night skiing',r.park&&'Terrain park',r.g==='mogul'&&'Moguls',r.g==='backcountry'&&'Ungroomed'].filter(Boolean)){const s=document.createElement('span');s.className='tag';s.textContent=t;tags.append(s);}
+  openCard('run');profRun=r;profIdx=-1;drawProfile();renderSaved();
+  if(move)fly(frame(r.c,bearing(r.c[r.c.length-1],r.c[0]),56,15.4,r.drop),1800);
+}
+async function openOwn(id,move){
+  const it=mine.get(id);if(!it)return;
+  clearSel();dropProbe();
+  $('dMark').dataset.d='mine';$('dInput').value=it.name;$('dJa').hidden=true;$('dTags').textContent='';
+  if(it.kind==='poi'){
+    sel={t:'poi',id};$('dMeta').textContent='Your place';profRun=null;
+    num($('sTop'),it.ele==null?'–':nf(it.ele),it.ele==null?'':'m');num($('sBot'),it.lat.toFixed(5),'°');num($('sDrop'),it.lng.toFixed(5),'°');
+    openCard('poi');paintMine();
+    if(move)fly(frame([[it.lng,it.lat]],map.getBearing(),Math.max(map.getPitch(),50),Math.max(map.getZoom(),15),0),1600);
+    return;
+  }
+  sel={t:'own',id};fsm(id,{sel:true});$('dMeta').textContent='Your run';
+  const r={own:true,n:it.name,c:it.c,len:lineLen(it.c),top:null,bot:null,drop:null,avg:null,max:null,p:null};
+  fillStats(r);openCard('own');profRun=null;$('profSvg').textContent='';
+  if(move)fly(frame(it.c,bearing(it.c[it.c.length-1],it.c[0]),56,15.6,0),1600);
+  const m=await stats(id,it);
+  if(!m||!sel||sel.id!==id)return;             // closed or switched while the altitudes were being read
+  Object.assign(r,m);fillStats(r);profRun=r;profIdx=-1;drawProfile();
+}
+function closeDetail(){
+  const had=sel;clearSel();profRun=null;$('detail').hidden=true;busy();
+  if(had&&had.t==='poi')paintMine();
+}
+$('dClose').onclick=closeDetail;
+$('dMore').onclick=()=>{const det=$('detail'),open=det.classList.toggle('open');$('dMore').setAttribute('aria-expanded',open);$('dMore').textContent=open?'Less':'Pitch and profile';drawProfile();};
+$('dSave').onclick=()=>sel&&sel.t==='run'&&toggleFav(sel.id);
+$('dInput').addEventListener('change',()=>{
+  if(!sel||sel.t==='run')return;const it=mine.get(sel.id);if(!it)return;
+  const name=$('dInput').value.trim().slice(0,60)||it.name;$('dInput').value=name;
+  if(name===it.name)return;
+  putMine(sel.id,{...it,name});if(profRun&&profRun.own)profRun.n=name;
+});
+$('dInput').addEventListener('keydown',e=>{if(e.key==='Enter')$('dInput').blur();});
+$('dDelete').onclick=()=>{
+  if(!sel||sel.t==='run')return;
+  if(!delArmed){delArmed=true;$('dDelete').textContent='Tap again to delete';setTimeout(resetDelete,3500);return;}
+  const id=sel.id;closeDetail();delMine(id);
+};
+
+/* elevation profile: one line, top of the run on the left; drag or use the arrow keys to read any point */
+function drawProfile(){
+  const r=profRun;if(!r||!r.p)return;
+  const host=$('prof'),svg=$('profSvg'),W=host.clientWidth,H=host.clientHeight,p=r.p,n=p.length;
+  if(W<40)return;
+  const l=4,rt=4,t=24,b=22,lo=Math.min(...p),hi=Math.max(...p),span=Math.max(hi-lo,1);
+  const X=i=>l+(W-l-rt)*i/(n-1),Y=v=>t+(H-t-b)*(1-(v-lo)/span);
+  const line=p.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join('');
+  const NS='http://www.w3.org/2000/svg',mk=(tag,at,txt)=>{const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);if(txt!=null)e.textContent=txt;return e;};
+  svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.textContent='';
+  svg.append(
+    mk('line',{x1:l,x2:W-rt,y1:H-b,y2:H-b,stroke:'rgba(255,255,255,.18)','stroke-width':1}),
+    mk('path',{d:line+'L'+X(n-1).toFixed(1)+' '+(H-b)+'L'+l+' '+(H-b)+'Z',fill:'rgba(255,255,255,.09)'}),
+    mk('path',{d:line,fill:'none',stroke:'#fff','stroke-width':2,'stroke-linejoin':'round','stroke-linecap':'round'}),
+    mk('circle',{cx:X(0),cy:Y(p[0]),r:4,fill:'#fff',stroke:'#191919','stroke-width':2}),
+    mk('circle',{cx:X(n-1),cy:Y(p[n-1]),r:4,fill:'#fff',stroke:'#191919','stroke-width':2}),
+    mk('text',{x:l,y:Math.max(12,Y(p[0])-10)},nf(p[0])+' m'),
+    mk('text',{x:W-rt,y:Math.max(12,Y(p[n-1])-10),'text-anchor':'end'},nf(p[n-1])+' m'),
+    mk('text',{x:l,y:H-5},'Top'),
+    mk('text',{x:W-rt,y:H-5,'text-anchor':'end'},km(r.len)),
+    mk('line',{id:'hair',x1:0,x2:0,y1:t-6,y2:H-b,stroke:'rgba(255,255,255,.5)','stroke-width':1,visibility:'hidden'}),
+    mk('circle',{id:'dot',r:5,fill:'#9680ff',stroke:'#191919','stroke-width':2,visibility:'hidden'}));
+  host.setAttribute('aria-label','Elevation profile of '+(r.own?r.n:runName(r))+': '+nf(p[0])+' metres at the top, '+nf(p[n-1])+' metres at the bottom, over '+km(r.len)+'.');
+  host._s={X,Y,n,W};scrub(profIdx);
+}
+function scrub(i){
+  const r=profRun,s=$('prof')._s,tip=$('tip'),hair=$('profSvg').querySelector('#hair'),dot=$('profSvg').querySelector('#dot');
+  profIdx=i;if(!r||!r.p||!s||!hair)return;
+  if(i<0){tip.hidden=true;hair.setAttribute('visibility','hidden');dot.setAttribute('visibility','hidden');return;}
+  const x=s.X(i);hair.setAttribute('x1',x);hair.setAttribute('x2',x);hair.setAttribute('visibility','visible');
+  dot.setAttribute('cx',x);dot.setAttribute('cy',s.Y(r.p[i]));dot.setAttribute('visibility','visible');
+  tip.firstElementChild.textContent=nf(r.p[i])+' m';tip.lastElementChild.textContent=km(r.len*i/(s.n-1))+' down';
+  tip.hidden=false;tip.style.left=Math.max(tip.offsetWidth/2,Math.min(s.W-tip.offsetWidth/2,x))+'px';
+}
+const profAt=e=>{const s=$('prof')._s;if(!s)return;const x=e.clientX-$('prof').getBoundingClientRect().left;scrub(Math.max(0,Math.min(s.n-1,Math.round((x-4)/(s.W-8)*(s.n-1)))));};
+$('prof').addEventListener('pointermove',profAt);$('prof').addEventListener('pointerdown',profAt);
+$('prof').addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')scrub(-1);});
+$('prof').addEventListener('blur',()=>scrub(-1));
+$('prof').addEventListener('keydown',e=>{const s=$('prof')._s;if(!s)return;
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();scrub(Math.max(0,Math.min(s.n-1,(profIdx<0?0:profIdx)+(e.key==='ArrowRight'?1:-1))));}
+  else if(e.key==='Escape')scrub(-1);});
+addEventListener('resize',()=>{if(profRun)drawProfile();});
+
+/* ---------- what the ground shows: winter, the bare aerial photo, or altitude tint with relief and contours ---------- */
+let view='snow',ctValley=false,ctResorts=false;
+const VIEWS={snow:['ctx','core','hi','fine'],bare:['ctx','core','rawhi','rawfine'],elev:['relief','shade','ct','ct-hi']};
+$('ramp').style.background='linear-gradient(90deg,'+RAMP.map(([e,c])=>c+' '+((e-600)/24).toFixed(1)+'%').join(',')+')';
+const lines=rs=>({type:'FeatureCollection',features:rs.map(r=>({type:'Feature',properties:{e:r.e},geometry:{type:'LineString',coordinates:r.c}}))});
+const getJSON=u=>fetch(u).then(r=>r.ok?r.json():Promise.reject());
+function loadContours(){                       // the valley's 100 m lines at once; the resorts' 10 m lines the first time you come close
+  if(view!=='elev')return;
+  if(!ctValley){ctValley=true;getJSON('contours.json').then(rs=>map.getSource('ct').setData(lines(rs))).catch(()=>{ctValley=false;});}
+  if(!ctResorts&&map.getZoom()>=12.4){ctResorts=true;getJSON('contours_resorts.json').then(rs=>map.getSource('ct-hi').setData(lines(rs))).catch(()=>{ctResorts=false;});}
+}
+function setView(v){
+  view=VIEWS[v]?v:'snow';
+  for(const b of $('seg').children)b.setAttribute('aria-pressed',b.dataset.view===view);
+  const on=new Set(VIEWS[view]);
+  for(const id of new Set(Object.values(VIEWS).flat()))map.setLayoutProperty(id,'visibility',on.has(id)?'visible':'none');
+  $('legend').hidden=view==='snow';$('legElev').hidden=view!=='elev';$('legBare').hidden=view!=='bare';
+  loadContours();
+}
+$('seg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)ready.then(()=>setView(b.dataset.view));});
+map.on('moveend',loadContours);
+
+/* ---------- tapping the mountain ---------- */
+map.on('click',async e=>{
+  if(performance.now()-skipClick<120)return;
+  if(mode==='poi')return addPoi(e.lngLat);
+  if(mode==='draw')return addVertex(e.lngLat);
+  const p=e.point,box=[[p.x-6,p.y-6],[p.x+6,p.y+6]];
+  const own=map.queryRenderedFeatures(box,{layers:['mine-hit']});if(own.length)return openOwn(own[0].properties.id,false);
+  const hit=map.queryRenderedFeatures(box,{layers:['runs-hit']});if(hit.length)return select(hit[0].properties.id,false);
+  const h=await elevAt(e.lngLat.lng,e.lngLat.lat);if(h==null)return;
+  dropProbe();
+  const el=document.createElement('div');el.className='lbl probe';const s=document.createElement('span');s.textContent=nf(h)+' m';el.append(s);
+  probe=new maplibregl.Marker({element:el,anchor:'bottom',offset:[0,4]}).setLngLat(e.lngLat).addTo(map);
+});
+for(const id of ['runs-hit','mine-hit']){
+  map.on('mousemove',id,()=>{if(!mode)map.getCanvas().style.cursor='pointer';});
+  map.on('mouseleave',id,()=>{map.getCanvas().style.cursor='';});
+}
+
+/* ---------- start ---------- */
+function start(saved){
+  const cam=saved&&saved.cam;
+  ready.then(()=>{
+    far();
+    if(cam)fly({center:cam.c,zoom:cam.z,pitch:cam.p,bearing:cam.b},0);
+    else if(!touched)fly(HOME,3000);
+    const v=saved&&saved.view;if(v&&v!=='snow')setView(v===true?'elev':v);
+    if(saved&&saved.mode){setMode(saved.mode);if(saved.mode==='draw'&&Array.isArray(saved.draft)){draft=saved.draft.filter(p=>Array.isArray(p)&&fin(p[0])&&fin(p[1])).map(p=>[p[0],p[1],fin(p[2])?p[2]:null]);paintDraft();}}
+  });
+  paintMine();
+  loadData().then(()=>{
+    if(saved&&saved.area>=0)setArea(saved.area,false);
+    const s=saved&&saved.sel;
+    if(s&&!(saved&&saved.mode))ready.then(()=>typeof s==='string'?select(s,false):s.t==='run'?select(s.id,false):openOwn(s.id,false));
+    else if(saved&&saved.panel&&!saved.mode)openPanel();
+  }).catch(()=>{$('barMeta').textContent='The runs did not load. Reload the page to try again.';});
+  renderSaved();initSync();
+}
+const hot=window.claude&&window.claude.hot;
+if(hot&&hot.snapshot)hot.snapshot(()=>({cam:{c:map.getCenter().toArray(),z:map.getZoom(),p:map.getPitch(),b:map.getBearing()},sel,area:areaIdx,view,panel:!$('panel').hidden,mode,draft}));
+if(hot&&hot.ready)hot.ready(d=>start(d||{}));else start((hot&&hot.data)||{});
+})();
+</script>
+</body>
+</html>

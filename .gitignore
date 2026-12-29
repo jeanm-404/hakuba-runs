@@ -1,0 +1,7 @@
+.DS_Store
+__pycache__/
+# caches and test output; sets.json is the one data file the page build needs
+data/*
+!data/sets.json
+# private to this machine
+*.local.md
