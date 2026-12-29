@@ -1,4 +1,4 @@
-# Browser tests. python3 scripts/t_all.py runs every part side by side; add names to run some: resorts1 resorts2 ground ridge edit photos sizes share area face1 face2 rose dock desktop
+# Browser tests. python3 scripts/t_all.py runs every part side by side; add names to run some: resorts1 resorts2 ground ridge edit photos sizes share area face1 face2 rose dock steep desktop
 import asyncio, io, os, json, math, socket, subprocess, sys, time
 from playwright.async_api import async_playwright
 HOOK="""Object.defineProperty(window,'maplibregl',{configurable:true,set(v){const M=v.Map;v.Map=class extends M{constructor(...a){super(...a);window.__map=this;}};Object.defineProperty(window,'maplibregl',{value:v,writable:true,configurable:true});},get(){return undefined;}});"""
@@ -166,14 +166,38 @@ async def face(s,half):                                # slope direction: the ti
         await pg.mouse.click(*box); await pg.wait_for_timeout(500); t=await pg.inner_text(".probe span"); await pg.click("#tFace")
         s.say(f"{names[d]:11s} {sl:.0f}° -> tint {[round(v) for v in tint]} = {names[near]} | tap: {t}"); assert near==d and f"faces {names[d]}," in t
     await ctx.close()
+async def steep(s):                               # slope angle: the color and the tapped reading against a plane fitted to the elevation files
+    import numpy as np; from PIL import Image
+    Z=2**14; at=lambda px,py,x,y:((x+px/512)/Z*360-180,math.degrees(math.atan(math.sinh(math.pi*(1-2*(y+py/512)/Z))))); found={}
+    for f in sorted(os.listdir(os.path.join(SITE,"dem"))):
+        if not f.startswith("14_"): continue
+        _,x,y=f[:-5].split("_"); x,y=int(x),int(y); a=np.asarray(Image.open(os.path.join(SITE,"dem",f)).convert("RGB")).astype(float); h=a[...,0]*256+a[...,1]+a[...,2]/256; mpp=40075017*math.cos(math.radians(at(256,256,x,y)[1]))/Z/512; w=4
+        for py in range(40,472,18):
+            for px in range(40,472,18):
+                q=h[py-w:py+w+1,px-w:px+w+1]; j,i=np.mgrid[-w:w+1,-w:w+1]; k=np.linalg.lstsq(np.c_[i.ravel()*mpp,-j.ravel()*mpp,np.ones(i.size)],q.ravel(),rcond=None); sl=math.degrees(math.atan(math.hypot(k[0][0],k[0][1]))); e=math.sqrt(k[1][0]/q.size)
+                b=min(5,int(sl//5)-4) if sl>=25 else 0
+                if (15<sl<45 and abs(sl%5-2.5)<1 and e<.25 or 47<sl<60 and e<1) and (b not in found or e<found[b][2]): found[b]=(at(px+.5,py+.5,x,y),sl,e)
+    s.say("even slopes found:",{["under 25","25","30","35","40","45+"][b]:round(v[1]) for b,v in sorted(found.items())}); assert len(found)==6
+    key=[None,(255,224,102),(255,164,46),(242,69,61),(177,59,209),(67,48,156)]; ctx,pg=await s.page(1280,800,False); assert await pg.get_attribute("#tSteep","aria-pressed")=="false" and not await pg.is_visible("#legSteep")
+    await pg.evaluate("()=>{for(const l of window.__map.getStyle().layers.map(l=>l.id))if(/^(runs|lifts|road)/.test(l))window.__map.setLayoutProperty(l,'visibility','none')}"); box=await pg.evaluate("()=>{const r=document.getElementById('map').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]}")
+    async def px():
+        b=await pg.screenshot(clip={"x":box[0]-2,"y":box[1]-2,"width":4,"height":4}); return np.asarray(Image.open(io.BytesIO(b)).convert("RGB")).astype(float).mean((0,1))
+    for b,(c,sl,_e) in sorted(found.items()):
+        await pg.evaluate("c=>window.__map.jumpTo({center:c,zoom:15.8,pitch:0,bearing:0})",list(c)); await settle(pg,400); a=await px(); await pg.click("#tSteep"); await settle(pg,400); q=await px(); t=(q-a*.58)/.42; same=float(abs(q-a).max())<3
+        near=0 if same else min(range(1,6),key=lambda k:sum((t[i]-key[k][i])**2 for i in range(3))); await pg.mouse.click(*box); await pg.wait_for_timeout(450); r=await pg.inner_text(".probe span"); await pg.click("#tSteep")
+        s.say(f"{sl:.1f}° -> "+("no color" if same else f"color {[round(v) for v in t]} = step {near}")+f" | tap: {r}"); assert near==b and abs(float(r.split(", ")[-1].rstrip("°"))-sl)<=2
+    await pg.click("#tFace"); await pg.click("#tSteep"); a=await pg.evaluate("()=>[tFace,tSteep].map(b=>b.getAttribute('aria-pressed')).concat(['face','steep'].map(l=>window.__map.getLayoutProperty(l,'visibility')),legFace.hidden,legSteep.hidden)"); s.say("one tint at a time:",a); assert a==["false","true","none","visible",True,False]
+    await pg.evaluate("()=>{for(const l of window.__map.getStyle().layers.map(l=>l.id))if(/^(runs|lifts|road)/.test(l))window.__map.setLayoutProperty(l,'visibility','visible')}"); await pg.click('.chip[data-area="0"]'); await pg.wait_for_timeout(2600); await settle(pg); await pg.screenshot(path=f"{OUT}/d_steep.png")
+    a=await pg.evaluate("()=>Object.values(window.__map.style.sourceCaches.steep._tiles).reduce((a,t)=>(a[t.state]=(a[t.state]||0)+1,a),{})"); assert list(a)==["loaded"],a; await ctx.close()
+    ctx,pg=await s.page(390,760,True); await pg.click("#tSteep"); await pg.click('.chip[data-area="0"]'); await pg.wait_for_timeout(2600); await settle(pg); await pg.screenshot(path=f"{OUT}/m_steep.png"); await pg.click('#seg [data-view="elev"]'); await settle(pg,1200); await pg.screenshot(path=f"{OUT}/m_steep_elev.png"); await ctx.close()
 async def dock(s):                                # icon controls and the compass
     print=s.say
     for w,h,touch in ((390,760,True),(1280,800,False)):
         ctx,pg=await s.page(w,h,touch); cam="()=>[window.__map.getBearing(),window.__map.getPitch()].map(v=>Math.round(v*10)/10)"
         a=await pg.evaluate('''()=>{const R=q=>document.querySelector(q).getBoundingClientRect(),vis=e=>[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim());
-          return {arrows:document.querySelectorAll("#spin .arr").length,banner:!!document.querySelector('claude-header'),stageTop:R('#stage').top,row:[R('#seg'),R('#tFace'),R('.chip')].map(r=>[Math.round(r.left),Math.round(r.top+r.height/2)]),names:[...document.querySelectorAll('#seg button,#tFace,.tool')].map(e=>[e.title,e.getAttribute('aria-label')||e.textContent.trim(),vis(e),Math.min(e.offsetWidth,e.offsetHeight)]),
+          return {arrows:document.querySelectorAll("#spin .arr").length,banner:!!document.querySelector('claude-header'),stageTop:R('#stage').top,row:[R('#seg'),R('#tFace'),R('#tSteep'),R('.chip')].map(r=>[Math.round(r.left),Math.round(r.top+r.height/2)]),names:[...document.querySelectorAll('#seg button,.way,.tool')].map(e=>[e.title,e.getAttribute('aria-label')||e.textContent.trim(),vis(e),Math.min(e.offsetWidth,e.offsetHeight)]),
           mid:[Math.round(R('#spin').left+R('#spin').width/2),Math.round(R('#tools').left+R('#tools').width/2),innerWidth/2],gap:Math.round(R('#tools').top-R('#spin').bottom)}}'''); print(w,json.dumps(a))
-        assert not a["banner"] and not a["arrows"] and a["stageTop"]==0 and a["row"][0][0]<a["row"][1][0]<a["row"][2][0] and max(abs(q[1]-a["row"][0][1]) for q in a["row"])<=1 and len(a["names"])==9 and all(n[0] and n[1] and not n[2] and n[3]>=30 for n in a["names"]) and max(a["mid"])-min(a["mid"])<=1 and 0<=a["gap"]<16
+        assert not a["banner"] and not a["arrows"] and a["stageTop"]==0 and a["row"][0][0]<a["row"][1][0]<a["row"][2][0]<a["row"][3][0] and max(abs(q[1]-a["row"][0][1]) for q in a["row"])<=1 and len(a["names"])==10 and all(n[0] and n[1] and not n[2] and n[3]>=30 for n in a["names"]) and max(a["mid"])-min(a["mid"])<=1 and 0<=a["gap"]<16
         b=await pg.evaluate("()=>{const r=spin.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]}"); c0=await pg.evaluate(cam); q0=await pg.evaluate("()=>window.__map.getCenter().toArray()")
         if touch:
             cdp=await ctx.new_cdp_session(pg); T=lambda t,p:cdp.send("Input.dispatchTouchEvent",{"type":t,"touchPoints":[{"x":x,"y":y} for x,y in p]})
@@ -198,7 +222,7 @@ async def rose(s):
     await pg.click("#tFace"); assert not await pg.is_visible("#legFace"); await ctx.close()
 from t_photos import photos, photo_sizes
 from t_share import shared
-PARTS={"resorts1":lambda s:resorts(s,0),"resorts2":lambda s:resorts(s,1),"ground":ground,"ridge":ridge,"edit":edit,"photos":lambda s:photos(s,settle,OUT),"sizes":lambda s:photo_sizes(s,settle,OUT),"share":lambda s:shared(s,settle,OUT),"area":area,"face1":lambda s:face(s,0),"face2":lambda s:face(s,1),"rose":rose,"dock":dock,"desktop":desktop}
+PARTS={"resorts1":lambda s:resorts(s,0),"resorts2":lambda s:resorts(s,1),"ground":ground,"ridge":ridge,"edit":edit,"photos":lambda s:photos(s,settle,OUT),"sizes":lambda s:photo_sizes(s,settle,OUT),"share":lambda s:shared(s,settle,OUT),"area":area,"face1":lambda s:face(s,0),"face2":lambda s:face(s,1),"rose":rose,"dock":dock,"steep":steep,"desktop":desktop}
 async def main():
     names=sys.argv[1:] or list(PARTS); q=socket.socket(); q.bind(("127.0.0.1",0)); port=q.getsockname()[1]; q.close()
     srv=subprocess.Popen([sys.executable,"-I","-m","http.server",str(port),"--bind","127.0.0.1","--directory",SITE],cwd="/tmp",stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1)

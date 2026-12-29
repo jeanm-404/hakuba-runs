@@ -14,7 +14,7 @@ files, published as a private Claude artifact and as a public GitHub Pages site.
 
 ## What the page does
 
-- Every control is an icon; its name is in `title` and for screen readers. The ground switch and the slope direction button come first in the
+- Every control is an icon; its name is in `title` and for screen readers. The ground switch and the two slope buttons come first in the
   resort row and stay put while the resorts scroll. There is no top banner.
 - Compass (`#spin`, above the toolbar): a thick disc built from CSS 3D slices, turned and tilted exactly as the map is. Drag it to turn and tilt,
   arrow keys do the same; a tap looks straight down with north up, a second tap tilts back. It stands on the card while drawing, and is
@@ -23,8 +23,10 @@ files, published as a private Claude artifact and as a public GitHub Pages site.
 - Roads: OpenStreetMap, main roads (motorway to primary) yellow, the others cream, all with a dark edge; small ones only from close by.
   They lie under areas, lifts and runs. Tunnels are left out.
 - Slope direction: a tint over any of the three, off by default. The hue is the way the ground faces (blue north, green east, orange south,
-  violet west), fading out below 15 degrees. `facing` works it out in the browser from the elevation tiles, over about 25 m; the key turns with
+  violet west), fading out below 15 degrees. `slopes` works it out in the browser from the elevation tiles, over about 25 m; the key turns with
   the map, and tapping the ground then also reads the direction and the angle (`lean`).
+- Slope angle: the same kind of tint in five steps, from 25 to over 45 degrees, measured over about 10 m. Only one of the two tints is on at a time.
+  It is measured from the bare ground, without snow, and with coarser elevation outside the laser-scan tiles and from far away.
 - Tap a resort run: dark card with altitudes, pitch, profile, Save run. Runs are drawn thin until selected.
 - Add place: tap the map, a pin is saved at once and can be renamed or deleted in its card.
 - Draw run: tap points along a line, Save run; altitudes and profile are read from the page's own elevation tiles.
