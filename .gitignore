@@ -1,7 +1,8 @@
 .DS_Store
 __pycache__/
-# caches and test output; sets.json is the one data file the page build needs
+# caches and test output; sets.json is needed by the page build, winter_src by build_winter_look.py
 data/*
 !data/sets.json
+!data/winter_src/
 # private to this machine
 *.local.md

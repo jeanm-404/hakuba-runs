@@ -359,7 +359,7 @@ const map=new maplibregl.Map({
     sources:{
       ctx:{type:'raster',tiles:['hkb://img/{z}_{x}_{y}'],tileSize:256,minzoom:10,maxzoom:11,bounds:bounds(CTX)},
       core:{type:'raster',tiles:['hkb://img/{z}_{x}_{y}'],tileSize:256,minzoom:12,maxzoom:13,bounds:bounds(CORE)},
-      hi:photo('img',14,16,B14),fine:photo('img',17,17,B17),               // winter, 1 m and 0.5 m
+      hi:photo('img',14,16,B14),fine:photo('img',17,17,B17),               // the same photo recoloured as fresh snow, 1 m and 0.5 m
       rawhi:photo('raw',14,16,B14),rawfine:photo('raw',17,17,B17),         // the aerial photo as it was taken, no snow
       dem:demSpec,dem2:{...demSpec},                      // the same tiles twice: one drives the 3D surface, one the elevation tint
       ct:{type:'geojson',data:empty},'ct-hi':{type:'geojson',data:empty},
@@ -403,8 +403,8 @@ const fsm=(id,st)=>{try{map.setFeatureState({source:'mine',id},st);}catch(e){}};
 const focus=on=>{try{map.setPaintProperty('runs','line-opacity',on?pick('sel',1,.34):pick('sel',1,.82));map.setPaintProperty('runs-case','line-opacity',on?pick('sel',.95,.2):pick('sel',.95,.5));}catch(e){}};
 map.addControl(new maplibregl.NavigationControl({showZoom:true,visualizePitch:true}),'top-right');
 map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:[
-  'Snow image: Copernicus Sentinel-2, 19 Jan 2025',
-  'At the ten resorts, the snow-free photo, the fine detail blended into the snow view and the laser-scan terrain: <a href="https://maps.gsi.go.jp/development/ichiran.html">GSI aerial photo and DEM5A</a>, processed',
+  'Snow cover: Copernicus Sentinel-2, 19 Jan 2025, recoloured',
+  'At the ten resorts, the aerial photo (recoloured as winter in the snow view) and the laser-scan terrain: <a href="https://maps.gsi.go.jp/development/ichiran.html">GSI aerial photo and DEM5A</a>, processed',
   'Elevation: <a href="https://maps.gsi.go.jp/development/ichiran.html">GSI tiles</a>, processed',
   'Runs and lifts: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors via <a href="https://openskimap.org">OpenSkiMap</a>']}),'top-right');
 {const a=document.querySelector('.maplibregl-ctrl-attrib');if(a){a.classList.remove('maplibregl-compact-show');a.removeAttribute('open');}}
