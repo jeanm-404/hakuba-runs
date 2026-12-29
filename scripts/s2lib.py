@@ -1,7 +1,8 @@
-import numpy as np, rasterio, requests
+import os, numpy as np, rasterio, requests
 from rasterio.windows import from_bounds
 from rasterio.warp import transform_bounds
-ENV=dict(GDAL_CURL_CA_BUNDLE="/root/.ccr/ca-bundle.crt",GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR",GDAL_HTTP_MAX_RETRY="4",GDAL_HTTP_RETRY_DELAY="2",VSI_CACHE="TRUE",GDAL_HTTP_MULTIPLEX="NO")
+CA=next((p for p in ("/root/.ccr/ca-bundle.crt","/etc/ssl/cert.pem","/etc/ssl/certs/ca-certificates.crt") if os.path.exists(p)),"")
+ENV=dict(GDAL_CURL_CA_BUNDLE=CA,GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR",GDAL_HTTP_MAX_RETRY="4",GDAL_HTTP_RETRY_DELAY="2",VSI_CACHE="TRUE",GDAL_HTTP_MULTIPLEX="NO")
 def item(i):
     r=requests.get(f"https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/{i}",timeout=60); r.raise_for_status(); return r.json()
 def tone(refl):

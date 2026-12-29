@@ -1,4 +1,4 @@
-# Browser tests. python3 scripts/t_all.py runs every part side by side; add names to run some: resorts1 resorts2 ground edit photos sizes desktop
+# Browser tests. python3 scripts/t_all.py runs every part side by side; add names to run some: resorts1 resorts2 ground ridge edit photos sizes desktop
 import asyncio, io, os, json, socket, subprocess, sys, time
 from playwright.async_api import async_playwright
 HOOK="""Object.defineProperty(window,'maplibregl',{configurable:true,set(v){const M=v.Map;v.Map=class extends M{constructor(...a){super(...a);window.__map=this;}};Object.defineProperty(window,'maplibregl',{value:v,writable:true,configurable:true});},get(){return undefined;}});"""
@@ -79,6 +79,13 @@ async def edit(s):
     await pg.screenshot(path=f"{OUT}/m_own_from_list.png"); await pg.click("#dDelete"); t1=await pg.inner_text("#dDelete"); await pg.click("#dDelete"); await pg.wait_for_timeout(300)
     print("delete: armed text '%s' | saved count now"%t1,await pg.inner_text("#savedCount"))
     await ctx.close()
+async def ridge(s):
+    n=sum(len(f) for _,_,f in os.walk(SITE)); s.say("site files:",n,"(limit 512)"); assert n<512
+    ctx,pg=await s.page(1280,800,False)
+    for name,c,h in [("Kashimayari",[137.74705,36.62452],2889),("Karamatsu-dake",[137.75461,36.68718],2696),("Shirouma-dake",[137.75856,36.75852],2932)]:
+        await pg.evaluate("c=>window.__map.jumpTo({center:c,zoom:14.6,pitch:50,bearing:-80})",c); await settle(pg,900); i=await pg.evaluate(INFO); s.say(f"{name:15s}",json.dumps(i)); assert i["hi"].get("15:loaded") and i["dem"].get("13:loaded") and abs(i["elev"]-h)<25
+    await pg.click('#seg [data-view="bare"]'); await pg.evaluate("()=>window.__map.jumpTo({center:[137.815,36.712],zoom:11.75,pitch:59,bearing:-78})"); await settle(pg,1500); i=await pg.evaluate(INFO); s.say("no snow, whole side:",json.dumps(i["rawhi"])); assert any(k.endswith(":loaded") and int(k.split(":")[0])<=13 for k in i["rawhi"]); await pg.screenshot(path=f"{OUT}/d_ridge_bare.png")
+    await ctx.close()
 async def desktop(s):
     print=s.say
     # 7. desktop: layout, wheel zoom, drag
@@ -98,7 +105,7 @@ async def desktop(s):
     print("desktop own card:",await pg.input_value("#dInput"),await pg.inner_text("#sLen"),"| tools display",await pg.evaluate("()=>getComputedStyle(document.getElementById('tools')).display"))
     await ctx.close()
 from t_photos import photos, photo_sizes
-PARTS={"resorts1":lambda s:resorts(s,0),"resorts2":lambda s:resorts(s,1),"ground":ground,"edit":edit,"photos":lambda s:photos(s,settle,OUT),"sizes":lambda s:photo_sizes(s,settle,OUT),"desktop":desktop}
+PARTS={"resorts1":lambda s:resorts(s,0),"resorts2":lambda s:resorts(s,1),"ground":ground,"ridge":ridge,"edit":edit,"photos":lambda s:photos(s,settle,OUT),"sizes":lambda s:photo_sizes(s,settle,OUT),"desktop":desktop}
 async def main():
     names=sys.argv[1:] or list(PARTS); q=socket.socket(); q.bind(("127.0.0.1",0)); port=q.getsockname()[1]; q.close()
     srv=subprocess.Popen([sys.executable,"-I","-m","http.server",str(port),"--bind","127.0.0.1","--directory",SITE],cwd="/tmp",stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1)

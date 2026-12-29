@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hakuba runs</title>
-<meta name="claude:search" content="A 3D map of the Hakuba Valley ski resorts built on real elevation data, a snow-season satellite image and sharp aerial photos of all ten resorts. Tap a run for its altitudes, pitch and elevation profile and save it; tap to pin your own places and draw your own runs, or add photos and see each one pinned where it was taken. A switch changes the ground between snow, no snow and an elevation view with contour lines. A full-screen mountain map with a floating toolbar and a dark detail card, like a piste map or ski tracker app.">
+<meta name="claude:search" content="A 3D map of the Hakuba Valley ski resorts built on real elevation data, a snow-season satellite image and sharp aerial photos from the valley floor to the main ridge. Tap a run for its altitudes, pitch and elevation profile and save it; tap to pin your own places and draw your own runs, or add photos and see each one pinned where it was taken. A switch changes the ground between snow, no snow and an elevation view with contour lines. A full-screen mountain map with a floating toolbar and a dark detail card, like a piste map or ski tracker app.">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.6.0/maplibre-gl.min.css">
 <style>
 /* Plan: the mountain is the page. Konpo tokens; light lavender chrome, black cards for whatever is selected or being made, purple only for what is yours. */
@@ -109,7 +109,7 @@ claude-header{display:flex;align-items:center;gap:1.2rem;height:36px;flex:none;p
       <div class="ticks"><span>600 m</span><span>1,400</span><span>2,200</span><span>3,000</span></div>
       <p>Contours every 100 m, heavier at each 500. At the resorts every 10 m, from the laser scan.</p>
     </div>
-    <p id="legBare">Aerial photo with no snow, at the ten resorts. Zoom in to see it; the valley around stays in winter.</p>
+    <p id="legBare">Aerial photo with no snow, from the valley floor to the main ridge and at all ten resorts. The mountains around stay in winter.</p>
   </div>
 
 <style>
@@ -262,9 +262,11 @@ const AREAS=[{"id":"071cfb85","name":"Happo-one","ja":"白馬八方尾根"},{"id
 const PEAKS=[{"n":"Shirouma-dake","h":2932,"c":[137.75856,36.75852]},{"n":"Shakushi-dake","h":2812,"c":[137.75847,36.73919]},{"n":"Hakuba Yari","h":2903,"c":[137.75529,36.73135]},{"n":"Karamatsu-dake","h":2696,"c":[137.75461,36.68718]},{"n":"Goryu-dake","h":2814,"c":[137.75272,36.6584]},{"n":"Kashimayari","h":2889,"c":[137.74705,36.62452]},{"n":"Jii-ga-take","h":2670,"c":[137.75092,36.58828]}];
 const CORE={z:12,x0:3614,x1:3617,y0:1596,y1:1600};   // 15 m terrain, 7.6 m imagery
 const CTX={z:10,x0:903,x1:904,y0:398,y1:400};         // 30 m terrain and imagery around it
-/* Around every resort: zoom-14 tiles that have 1 m imagery (zooms 14 to 16) and laser-scan terrain, and zoom-17 tiles with 0.5 m imagery along the runs. */
+/* Around every resort: zoom-14 tiles that have 1 m imagery (zoom 16) and 3.8 m laser-scan terrain, and zoom-17 tiles with 0.5 m imagery along the runs.
+   Z13: the whole mountain side, valley floor to the main ridge, at 1.9 m (zooms 13 to 15) with 7.6 m laser-scan terrain. */
 const Z14=new Set('14462_6401 14462_6402 14463_6393 14463_6394 14463_6395 14463_6396 14463_6401 14463_6402 14464_6389 14464_6390 14464_6391 14464_6392 14464_6393 14464_6394 14464_6395 14464_6396 14464_6398 14464_6399 14464_6400 14465_6389 14465_6390 14465_6391 14465_6392 14465_6393 14465_6394 14465_6395 14465_6396 14465_6398 14465_6399 14465_6400 14466_6389 14466_6390 14466_6391 14466_6392 14466_6393 14467_6389 14467_6390'.split(' ')),FINE=new Set('115703_51215 115703_51216 115704_51215 115704_51216 115705_51215 115705_51216 115705_51217 115706_51154 115706_51155 115706_51215 115706_51216 115706_51217 115706_51218 115707_51154 115707_51155 115707_51215 115707_51216 115707_51217 115707_51218 115708_51154 115708_51155 115708_51216 115708_51217 115708_51218 115709_51152 115709_51153 115709_51154 115709_51155 115709_51217 115710_51150 115710_51151 115710_51152 115710_51153 115710_51154 115710_51155 115710_51171 115711_51149 115711_51150 115711_51151 115711_51152 115711_51153 115711_51154 115711_51155 115711_51165 115711_51166 115711_51169 115711_51170 115711_51171 115711_51172 115712_51148 115712_51149 115712_51150 115712_51151 115712_51152 115712_51153 115712_51154 115712_51155 115712_51164 115712_51165 115712_51166 115712_51167 115712_51168 115712_51169 115712_51170 115712_51171 115712_51172 115713_51148 115713_51149 115713_51150 115713_51151 115713_51152 115713_51153 115713_51154 115713_51155 115713_51163 115713_51164 115713_51165 115713_51166 115713_51167 115713_51168 115713_51169 115713_51170 115713_51171 115713_51172 115714_51120 115714_51147 115714_51148 115714_51149 115714_51150 115714_51151 115714_51152 115714_51153 115714_51154 115714_51155 115714_51162 115714_51163 115714_51164 115714_51165 115714_51166 115714_51167 115714_51168 115714_51169 115714_51170 115714_51171 115714_51201 115714_51202 115715_51119 115715_51120 115715_51121 115715_51147 115715_51148 115715_51149 115715_51150 115715_51151 115715_51152 115715_51153 115715_51154 115715_51155 115715_51161 115715_51162 115715_51163 115715_51164 115715_51165 115715_51166 115715_51167 115715_51168 115715_51169 115715_51170 115715_51171 115715_51197 115715_51198 115715_51199 115715_51200 115715_51201 115715_51202 115716_51120 115716_51121 115716_51122 115716_51148 115716_51149 115716_51150 115716_51151 115716_51152 115716_51153 115716_51154 115716_51155 115716_51160 115716_51161 115716_51162 115716_51163 115716_51164 115716_51165 115716_51166 115716_51167 115716_51168 115716_51169 115716_51170 115716_51171 115716_51195 115716_51196 115716_51197 115716_51198 115716_51199 115716_51200 115716_51201 115716_51202 115717_51121 115717_51122 115717_51123 115717_51148 115717_51149 115717_51150 115717_51151 115717_51152 115717_51153 115717_51154 115717_51155 115717_51156 115717_51160 115717_51161 115717_51162 115717_51163 115717_51164 115717_51165 115717_51167 115717_51168 115717_51169 115717_51170 115717_51171 115717_51189 115717_51190 115717_51195 115717_51196 115717_51197 115717_51198 115717_51199 115717_51200 115717_51201 115717_51202 115718_51121 115718_51122 115718_51123 115718_51124 115718_51125 115718_51137 115718_51138 115718_51139 115718_51148 115718_51149 115718_51150 115718_51151 115718_51152 115718_51153 115718_51154 115718_51155 115718_51156 115718_51160 115718_51161 115718_51162 115718_51163 115718_51166 115718_51167 115718_51168 115718_51169 115718_51170 115718_51171 115718_51189 115718_51190 115718_51198 115718_51199 115718_51200 115718_51201 115719_51122 115719_51123 115719_51124 115719_51125 115719_51126 115719_51127 115719_51137 115719_51138 115719_51139 115719_51140 115719_51148 115719_51149 115719_51150 115719_51151 115719_51152 115719_51153 115719_51154 115719_51155 115719_51156 115719_51160 115719_51161 115719_51162 115719_51166 115719_51167 115719_51168 115719_51169 115719_51170 115719_51171 115719_51188 115719_51189 115719_51190 115719_51191 115719_51199 115719_51200 115719_51201 115720_51122 115720_51123 115720_51124 115720_51125 115720_51126 115720_51127 115720_51128 115720_51137 115720_51138 115720_51139 115720_51140 115720_51141 115720_51142 115720_51143 115720_51150 115720_51151 115720_51152 115720_51153 115720_51154 115720_51155 115720_51156 115720_51166 115720_51167 115720_51168 115720_51169 115720_51170 115720_51171 115720_51185 115720_51186 115720_51187 115720_51188 115720_51189 115720_51190 115720_51191 115720_51199 115720_51200 115720_51201 115721_51122 115721_51123 115721_51124 115721_51125 115721_51126 115721_51127 115721_51128 115721_51137 115721_51138 115721_51139 115721_51140 115721_51141 115721_51142 115721_51143 115721_51144 115721_51152 115721_51153 115721_51154 115721_51155 115721_51167 115721_51168 115721_51169 115721_51170 115721_51171 115721_51185 115721_51186 115721_51187 115721_51188 115721_51189 115721_51190 115721_51191 115721_51200 115721_51201 115722_51123 115722_51124 115722_51125 115722_51126 115722_51127 115722_51128 115722_51129 115722_51130 115722_51137 115722_51138 115722_51139 115722_51140 115722_51141 115722_51142 115722_51143 115722_51154 115722_51167 115722_51168 115722_51185 115722_51186 115722_51187 115722_51188 115722_51189 115722_51190 115723_51124 115723_51125 115723_51126 115723_51127 115723_51128 115723_51129 115723_51130 115723_51137 115723_51138 115723_51139 115723_51140 115723_51141 115723_51142 115723_51143 115723_51185 115723_51186 115724_51125 115724_51126 115724_51127 115724_51128 115724_51129 115724_51130 115724_51137 115724_51138 115724_51139 115724_51140 115724_51141 115724_51142 115724_51143 115724_51144 115724_51145 115724_51146 115724_51147 115725_51126 115725_51127 115725_51128 115725_51129 115725_51130 115725_51139 115725_51140 115725_51141 115725_51142 115725_51143 115725_51144 115725_51145 115725_51146 115725_51147 115726_51126 115726_51127 115726_51128 115726_51129 115726_51130 115726_51142 115726_51143 115726_51144 115726_51145 115726_51146 115726_51147 115727_51117 115727_51118 115727_51119 115727_51120 115727_51121 115727_51122 115727_51123 115727_51124 115727_51125 115727_51126 115727_51127 115727_51128 115727_51129 115727_51130 115727_51142 115727_51143 115727_51144 115727_51145 115727_51146 115728_51117 115728_51118 115728_51119 115728_51120 115728_51121 115728_51122 115728_51123 115728_51124 115728_51125 115728_51126 115728_51127 115728_51128 115728_51129 115728_51130 115728_51131 115728_51143 115728_51144 115728_51145 115728_51146 115729_51117 115729_51118 115729_51119 115729_51120 115729_51121 115729_51122 115729_51123 115729_51124 115729_51125 115729_51126 115729_51127 115729_51128 115729_51129 115729_51130 115729_51131 115729_51132 115729_51145 115729_51146 115730_51117 115730_51118 115730_51119 115730_51120 115730_51121 115730_51122 115730_51123 115730_51124 115730_51125 115730_51126 115730_51127 115730_51128 115730_51129 115730_51130 115730_51131 115730_51132 115731_51117 115731_51118 115731_51119 115731_51120 115731_51121 115731_51122 115731_51123 115731_51124 115731_51125 115731_51126 115731_51127 115731_51128 115731_51129 115731_51130 115731_51131 115731_51132 115731_51133 115732_51115 115732_51116 115732_51117 115732_51118 115732_51119 115732_51120 115732_51121 115732_51122 115732_51123 115732_51124 115732_51125 115732_51126 115732_51128 115732_51129 115732_51130 115732_51131 115732_51132 115732_51133 115733_51114 115733_51115 115733_51116 115733_51117 115733_51118 115733_51119 115733_51120 115733_51121 115733_51122 115733_51123 115733_51124 115733_51125 115733_51126 115733_51129 115733_51130 115733_51131 115733_51132 115733_51133 115734_51113 115734_51114 115734_51115 115734_51116 115734_51117 115734_51118 115734_51119 115734_51120 115734_51121 115734_51122 115734_51123 115734_51124 115734_51125 115734_51126 115735_51113 115735_51114 115735_51115 115735_51116 115735_51117 115735_51118 115735_51119 115735_51120 115735_51121 115735_51122 115735_51123 115735_51124 115735_51125 115735_51126 115736_51113 115736_51114 115736_51115 115736_51116 115736_51117 115736_51118 115736_51119 115736_51120 115736_51121 115736_51122 115736_51123 115736_51124 115736_51125 115736_51126 115737_51114 115737_51115 115737_51116 115737_51117 115737_51118 115737_51119 115737_51120 115737_51121 115737_51122 115737_51123 115737_51124 115737_51125 115737_51126 115738_51114 115738_51115 115738_51116 115738_51117 115738_51118 115738_51119 115738_51120 115738_51121 115738_51122 115738_51123 115738_51124 115738_51125 115738_51126 115739_51114 115739_51115 115739_51116 115739_51117 115739_51118 115739_51119 115740_51115 115740_51116 115740_51117 115740_51118 115740_51119 115741_51117 115741_51118'.split(' '));
-const T13=new Set([...Z14].map(k=>{const [x,y]=k.split('_');return (x>>1)+'_'+(y>>1);}));
+const Z13=new Set('7230_3194 7230_3195 7230_3196 7230_3197 7230_3198 7230_3199 7231_3194 7231_3195 7231_3196 7231_3197 7231_3198 7231_3199 7231_3200 7231_3201 7232_3193 7232_3194 7232_3195 7232_3196 7232_3197 7232_3198 7232_3199 7232_3200 7233_3193 7233_3194 7233_3195 7233_3196 7233_3197 7234_3193 7234_3194 7234_3195'.split(' '));
+const FAR=new Set([...Z13].map(k=>{const [x,y]=k.split('_');return (x>>3)+'_'+(y>>3);}));   // zoom-10 tiles with a snow-free sheet for the view from far away
 /* Elevation view: one hue, pale grey-lavender in the valley to white on the summits. */
 const RAMP=[[600,'#8f99b0'],[1000,'#aeb5c7'],[1400,'#c9cdda'],[1800,'#dfe0e9'],[2300,'#efeef4'],[3000,'#ffffff']];
 /* Opening view: up the valley on a tall screen, straight at the ridge on a wide one. */
@@ -280,7 +282,7 @@ const STAR='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.2l2.4 4.9
 
 /* ---------- tiles: imagery and elevation are the page's own files ---------- */
 const inBlock=(b,z,x,y)=>{const s=z-b.z;return s>=0&&(x>>s)>=b.x0&&(x>>s)<=b.x1&&(y>>s)>=b.y0&&(y>>s)<=b.y1;};
-const inZ14=(z,x,y)=>Z14.has((x>>(z-14))+'_'+(y>>(z-14)));
+const under=(set,s,z,x,y)=>z>=s&&set.has((x>>(z-s))+'_'+(y>>(z-s)));   // does this tile sit inside one of the set's zoom-s tiles?
 const coarse=(z,x,y)=>{const s=CTX.z-z;return s>0&&x>=CTX.x0>>s&&x<=CTX.x1>>s&&y>=CTX.y0>>s&&y<=CTX.y1>>s;};   // zooms 7 to 9 around the valley
 const t2lng=(x,z)=>x/2**z*360-180;
 const t2lat=(y,z)=>Math.atan(Math.sinh(Math.PI-2*Math.PI*y/2**z))*180/Math.PI;
@@ -320,14 +322,18 @@ async function upsampledDem(x,y){             // z12 tile outside the detailed b
 async function elevAt(lng,lat){               // metres above sea level, straight from the elevation files
   const at=z=>{const n=2**z,s=Math.sin(lat*Math.PI/180);return [(lng+180)/360*n,(.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n];};
   let z=14,[fx,fy]=at(14);
-  if(!Z14.has(Math.floor(fx)+'_'+Math.floor(fy))){z=12;[fx,fy]=at(12);}
+  if(!Z14.has(Math.floor(fx)+'_'+Math.floor(fy))){z=13;[fx,fy]=at(13);}
+  if(z===13&&!Z13.has(Math.floor(fx)+'_'+Math.floor(fy))){z=12;[fx,fy]=at(12);}
   if(z===12&&!inBlock(CORE,12,Math.floor(fx),Math.floor(fy))){z=11;[fx,fy]=at(11);if(!inBlock(CTX,11,Math.floor(fx),Math.floor(fy)))return null;}
   try{const tx=Math.floor(fx),ty=Math.floor(fy),t=await demTile(z,tx,ty);return lerp2(t,(fx-tx)*512-.5,(fy-ty)*512-.5);}catch(e){return null;}
 }
 /* Most photo tiles are cut out of 2048 px sheets, which keeps the page to a few hundred files:
-   a15_x_y holds the z17 tiles of one z15 tile; a14_x_y the sixteen z16 tiles of one z14 tile (z15, and for the
-   snow-free photo z14, are the same sheet scaled down); a11_x_y the sixteen z13 tiles of one z11 tile. */
-const sheets=new Map(),SH={17:2,16:2,15:1,14:0,13:2};
+   a15_x_y holds the z17 tiles of one z15 tile; a14_x_y the sixteen z16 tiles of one z14 tile; a13_x_y the sixteen z15 tiles
+   of one z13 tile (z14 and z13 are the same sheet scaled down); a11_x_y the sixteen z13 tiles of one z11 tile, for the winter
+   valley around; raw/a10_x_y the sixteen z12 tiles of one z10 tile, for the snow-free view from far away. */
+const sheets=new Map();
+const SHEET=(kind,z,x,y)=>z===17?(FINE.has(x+'_'+y)?15:0):z===16?(under(Z14,14,z,x,y)?14:0):z>=13&&under(Z13,13,z,x,y)?13
+  :kind==='img'?(z===13&&inBlock(CORE,z,x,y)?11:0):z>=10&&z<=12&&under(FAR,10,z,x,y)?10:0;   // which sheet a tile is cut from, 0 for none
 function sheet(kind,z,x,y){
   const k=kind+'/a'+z+'_'+x+'_'+y;let p=sheets.get(k);
   if(p){sheets.delete(k);sheets.set(k,p);return p;}                       // most recently used last
@@ -336,8 +342,8 @@ function sheet(kind,z,x,y){
   if(sheets.size>7)sheets.delete(sheets.keys().next().value);
   return p;
 }
-async function cut(kind,z,x,y){
-  const sh=SH[z],sz=2048>>sh,m=(1<<sh)-1,bmp=await sheet(kind,z-sh,x>>sh,y>>sh);
+async function cut(kind,at,z,x,y){
+  const sh=z-at,sz=2048>>sh,m=(1<<sh)-1,bmp=await sheet(kind,z-sh,x>>sh,y>>sh);
   if(sz===512)return createImageBitmap(bmp,(x&m)*sz,(y&m)*sz,sz,sz);
   try{return await createImageBitmap(bmp,(x&m)*sz,(y&m)*sz,sz,sz,{resizeWidth:512,resizeHeight:512,resizeQuality:'high'});}
   catch(e){const c=document.createElement('canvas');c.width=c.height=512;c.getContext('2d').drawImage(bmp,(x&m)*sz,(y&m)*sz,sz,sz,0,0,512,512);return createImageBitmap(c);}
@@ -345,12 +351,12 @@ async function cut(kind,z,x,y){
 maplibregl.addProtocol('hkb',async(params,abort)=>{
   const [kind,key]=params.url.slice(6).split('/'),[z,x,y]=key.split('_').map(Number),out=()=>{throw new Error('outside the mapped area');};
   if(kind!=='dem'){
-    const cutIt=z===17?FINE.has(x+'_'+y):z>=15||(z===14&&kind==='raw')?inZ14(z,x,y):z===13&&kind==='img'&&inBlock(CORE,z,x,y);
-    if(cutIt)return {data:await cut(kind,z,x,y)};
-    if(kind!=='img'||z>=15||z===13)out();
+    const at=SHEET(kind,z,x,y);
+    if(at)return {data:await cut(kind,at,z,x,y)};
+    if(kind!=='img'||z>=13)out();
   }
-  const own=kind==='img'?(z===14?Z14.has(x+'_'+y):z===12?inBlock(CORE,z,x,y):inBlock(CTX,z,x,y))
-    :z===14?Z14.has(x+'_'+y):z===13?T13.has(x+'_'+y):z===12?inBlock(CORE,z,x,y):z>=10?inBlock(CTX,z,x,y):coarse(z,x,y);
+  const own=kind==='img'?(z===12?inBlock(CORE,z,x,y):inBlock(CTX,z,x,y))
+    :z===14?Z14.has(x+'_'+y):z===13?Z13.has(x+'_'+y):z===12?inBlock(CORE,z,x,y):z>=10?inBlock(CTX,z,x,y):coarse(z,x,y);
   if(own){const r=await fetch(kind+'/'+key+'.webp',{signal:abort.signal});if(!r.ok)throw new Error('tile '+key+' '+r.status);return {data:await r.arrayBuffer()};}
   if(kind==='dem'&&z===12&&inBlock(CTX,z,x,y))return {data:await upsampledDem(x,y)};
   out();
@@ -364,7 +370,7 @@ const byDiff=['match',['get','d'],'easy','#12a876','mid','#cf2f2f','hard','#1d1d
 const flag=k=>['boolean',['feature-state',k],false];
 const empty={type:'FeatureCollection',features:[]};
 const round={'line-cap':'round','line-join':'round'};
-const B14=setBounds(Z14,14),B17=setBounds(FINE,17);
+const B13=setBounds(Z13,13),B17=setBounds(FINE,17);
 const photo=(kind,lo,hi,b)=>({type:'raster',tiles:['hkb://'+kind+'/{z}_{x}_{y}'],tileSize:256,minzoom:lo,maxzoom:hi,bounds:b});
 const sharp=c=>{const n=2**14,s=Math.sin(c[1]*Math.PI/180);return Z14.has(Math.floor((c[0]+180)/360*n)+'_'+Math.floor((.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n));};   // is this point inside the detailed tiles?
 const demSpec={type:'raster-dem',tiles:['hkb://dem/{z}_{x}_{y}'],tileSize:256,minzoom:7,maxzoom:14,encoding:'terrarium',bounds:bounds(CTX)};
@@ -379,8 +385,8 @@ const map=new maplibregl.Map({
     sources:{
       ctx:{type:'raster',tiles:['hkb://img/{z}_{x}_{y}'],tileSize:256,minzoom:10,maxzoom:11,bounds:bounds(CTX)},
       core:{type:'raster',tiles:['hkb://img/{z}_{x}_{y}'],tileSize:256,minzoom:12,maxzoom:13,bounds:bounds(CORE)},
-      hi:photo('img',14,16,B14),fine:photo('img',17,17,B17),               // winter, 1 m and 0.5 m
-      rawhi:photo('raw',14,16,B14),rawfine:photo('raw',17,17,B17),         // the aerial photo as it was taken, no snow
+      hi:photo('img',14,16,B13),fine:photo('img',17,17,B17),               // winter, 1.9 m on the mountain side, 1 m and 0.5 m at the resorts
+      rawhi:photo('raw',10,16,B13),rawfine:photo('raw',17,17,B17),         // the aerial photo as it was taken, no snow
       dem:demSpec,dem2:{...demSpec},                      // the same tiles twice: one drives the 3D surface, one the elevation tint
       ct:{type:'geojson',data:empty},'ct-hi':{type:'geojson',data:empty},
       runs:{type:'geojson',data:empty,promoteId:'id'},
@@ -424,7 +430,7 @@ const focus=on=>{try{map.setPaintProperty('runs','line-opacity',on?pick('sel',1,
 map.addControl(new maplibregl.NavigationControl({showZoom:true,visualizePitch:true}),'top-right');
 map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:[
   'Snow image: Copernicus Sentinel-2, 19 Jan 2025',
-  'At the ten resorts, the snow-free photo, the fine detail blended into the snow view and the laser-scan terrain: <a href="https://maps.gsi.go.jp/development/ichiran.html">GSI aerial photo and DEM5A</a>, processed',
+  'From the valley floor to the main ridge, the snow-free photo, the fine detail blended into the snow view and the laser-scan terrain: <a href="https://maps.gsi.go.jp/development/ichiran.html">GSI aerial photo and DEM5A</a>, processed',
   'Elevation: <a href="https://maps.gsi.go.jp/development/ichiran.html">GSI tiles</a>, processed',
   'Runs and lifts: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors via <a href="https://openskimap.org">OpenSkiMap</a>']}),'top-right');
 {const a=document.querySelector('.maplibregl-ctrl-attrib');if(a){a.classList.remove('maplibregl-compact-show');a.removeAttribute('open');}}

@@ -1,7 +1,7 @@
 # Hakuba runs: handoff notes
 
 A personal 3D map of the ten Hakuba Valley ski resorts. One static page (MapLibre GL JS 5.6.0 from cdnjs) plus its own tile and data
-files, published as a private Claude artifact.
+files, published as a private Claude artifact and as a public GitHub Pages site.
 
 - Artifact: private; its slug, link and last known version are in `ARTIFACT.local.md`, which git ignores.
 - Public copy: GitHub Pages, deployed from `site/` by `.github/workflows/pages.yml` on every push to `main`.
@@ -14,14 +14,18 @@ files, published as a private Claude artifact.
 
 ## What the page does
 
-- Ground switch: Snow (winter image), No snow (plain aerial photo), Elevation (altitude tint, hillshade, contours).
+- Ground switch: Snow (winter image), No snow (aerial photo, valley floor to the main ridge and all resorts), Elevation (altitude tint, hillshade, contours).
 - Tap a resort run: dark card with altitudes, pitch, profile, Save run. Runs are drawn thin until selected.
 - Add place: tap the map, a pin is saved at once and can be renamed or deleted in its card.
 - Draw run: tap points along a line, Save run; altitudes and profile are read from the page's own elevation tiles.
-- Saved: list of own runs, own places and favorite runs.
+- Add photos: reads the GPS position, time and accuracy from the Exif block of JPEG, HEIC, PNG, WebP and TIFF-based files in the
+  browser (`exifAt`, `tiff`, `heif`) and pins each photo there with a thumbnail. HEIC pictures that the browser cannot open are decoded
+  tile by tile with WebCodecs (`heicPicture`); without an HEVC decoder the pin shows an icon. The same photo is never added twice.
+- Saved: list of own runs, own places, own photos and favorite runs.
 - Storage: localStorage first (`hakuba-runs.v1.favs|ops|mine|mops`), then the viewer's private store
   `data/users/<uid>` via `claude.use('db')`: one doc per item, `{kind:'fav',at}`, `{kind:'poi',name,lng,lat,ele,at}`,
-  `{kind:'run',name,c:[lng,lat,lng,lat,...],at}` (flat list on purpose). Pending writes are queued in `ops`/`mops`.
+  `{kind:'photo',name,lng,lat,ele,taken,acc,at,th}`, `{kind:'run',name,c:[lng,lat,lng,lat,...],at}` (flat list on purpose). Pending writes are queued in `ops`/`mops`.
+  Pictures live in IndexedDB `hakuba-runs` (`th`: 132 px thumbnail, `im`: 1000 px copy); only the thumbnail (about 5 KB) goes to the private store.
 
 ## Files in `site/` and the limits that shaped them
 
@@ -29,21 +33,28 @@ Artifact limits: 512 files per version; one publish call takes at most 256 paths
 fetch other hosts (CSP), so every tile ships with the page. Tiles are 512 px WebP served through a custom `hkb://` protocol.
 
 - `img/10_*,11_*,12_*`: winter Sentinel-2 (19 Jan 2025), 30 m to 15 m. `img/a11_X_Y`: 2048 px sheet of sixteen z13 tiles.
-- `img/14_x_y`: 3.8 m winter tile for each resort z14 tile. `img/a14_x_y`: sheet of its sixteen z16 tiles (z15 is the sheet at half size).
+- `img/a13_x_y`: 1.9 m winter sheet of the sixteen z15 tiles of one z13 tile (z14 and z13 are the same sheet scaled down), for the 30 z13
+  tiles from the valley floor to the main ridge (Kashimayari to Shirouma, round to the north of Cortina) and all resorts.
+- `img/a14_x_y`: sheet of the sixteen z16 tiles (1 m) of one resort z14 tile.
 - `img/a15_x_y`: sheet of the z17 tiles (0.5 m) of one z15 tile, blank where a tile is not in the fine set.
-- `raw/a14_*`, `raw/a15_*`: the same sheets for the untouched GSI aerial photo (z14 is the a14 sheet scaled down).
-- `dem/`: lossless WebP terrarium tiles. z7-12 valley model (GSI 10 m), z13-14 laser scan (GSI DEM5A, 5 m) at the resorts.
+- `raw/a13_*`, `raw/a14_*`, `raw/a15_*`: the same sheets for the GSI aerial photo; `a13` fades out over 300 m outside the area.
+  `raw/a10_x_y`: the same photo for zooms 10 to 12. GSI stitched it from an autumn and several summer flights; the summer ones are
+  colour-matched to the autumn one (`build_area.py match`), so high ground looks more autumnal than it was photographed.
+- `dem/`: lossless WebP terrarium tiles. z7-12 valley model (GSI 10 m), z13 laser scan (GSI DEM5A, 5 m) for the same 30 tiles, z14 at the resorts.
 - `runs.json`, `lifts.json` (OpenSkiMap, ODbL), `contours.json` (100 m), `contours_resorts.json` (10 m, laser scan).
-- Which tiles exist is listed in `data/sets.json` (37 z14 tiles, 625 z17 tiles within 110 m of a run or lift) and inlined into the page.
+- Which tiles exist is listed in `data/sets.json` (30 z13 tiles, 37 z14 tiles, 625 z17 tiles within 110 m of a run or lift) and inlined into the page.
 
 ## Rebuilding (Python 3 with numpy, opencv, pillow, requests, shapely, scikit-image, rasterio for Sentinel)
 
 1. Base caches, only if `data/` is empty: `fetch_dem.py`, `fetch_ski.py`, `build_imagery.py` (writes `data/core_mosaic.png`),
    `extend_north.py`, `build_demtiles.py`, `build_data.py`.
-2. `python3 scripts/sets.py` (tile sets), `python3 scripts/build_dem_all.py` (laser terrain, re-measures all runs),
+2. `python3 scripts/sets.py` and `python3 scripts/build_area.py sets` (tile sets), `python3 scripts/build_dem_all.py` (laser terrain, re-measures all runs),
    `SHIFT_DX=-8 SHIFT_DY=12 python3 scripts/build_img_all.py run 0 1` (winter fusion and aerial sheets, about 7 minutes),
-   `python3 scripts/contours_all.py`, `python3 scripts/repack.py`, `python3 scripts/build_index.py`.
-3. Test: `python3 scripts/t_all.py` (Playwright + Chrome with software WebGL; it reads `HTTPS_PROXY`, remove that locally).
+   `python3 scripts/contours_all.py`, `python3 scripts/repack.py`, then `python3 scripts/build_area.py fetch`, `match` and `img`
+   (the mountain side, about 3 minutes; it needs the a14 sheets), `python3 scripts/build_index.py`. `data/raw_src` keeps the untouched
+   resort sheets that `img` recolours: delete it after `build_img_all.py` has written new ones.
+3. Test: `python3 scripts/t_all.py` (Playwright + Chrome, three browsers side by side; name parts to run only those). On a Mac it uses the
+   graphics chip, `SOFT_GL=1` forces software WebGL; `HTTPS_PROXY` is used only if set.
 
 The winter fusion (`build_img_all.py`): colour and darkness from the 10 m winter image, tree and edge positions from the 0.5 m
 autumn aerial photo, fine relief from the laser scan lit from the winter sun position (azimuth 160.3, elevation 30.7), and
@@ -61,9 +72,12 @@ to sit on the aerial photo; per-tile estimates ranged from 0 to 14 m.
 ## Not verified
 
 - Touch gestures on a real phone (tests are a headless browser at 390x760 and 1280x800).
+- Photo pins with photos from a real camera or phone picker (tests use generated files with known positions, including an HEIC made by macOS).
+  Phone pickers can strip the location before the page sees the file.
+- Photo pins through the account store; and the artifact has not been republished with photo pins or the ridge imagery.
 - Account sync of places and drawn runs (device storage is tested; the db path for favorites worked earlier).
 
 ## Ideas discussed, not built
 
-Photo pins from the GPS coordinates in the user's own photos; buying a real 30-50 cm winter satellite scene; slope-angle and
+Grouping photo pins that overlap; 1 m imagery along the ridge (needs a leaner file layout: 482 of 512 files are used); buying a real 30-50 cm winter satellite scene; slope-angle and
 sun-shade layers (as in Fall Line); fly-down and ride-the-lift camera (as in Yusei0003/ski); notes and a ski-day log per run.

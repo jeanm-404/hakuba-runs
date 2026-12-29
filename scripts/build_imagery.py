@@ -1,6 +1,6 @@
 # Winter Sentinel-2 scene -> Web Mercator tile pyramid (WebP) for the core valley block and a wider context block.
 import sys, os, math, numpy as np
-sys.path.insert(0,"/home/claude/hakuba/scripts")
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from s2lib import *
 from rasterio.warp import reproject, Resampling
 from rasterio.transform import from_origin
@@ -43,11 +43,13 @@ def cut(im, z, x0, y0, pxz_tiles, zoom):
             if f>1: t=t.resize((512,512),Image.LANCZOS)
             p=f"{out}/{zoom}_{x0//f+tx}_{y0//f+ty}.webp"; t.save(p,"WEBP",quality=82,method=6); n+=1; tot+=os.path.getsize(p)
     print("  z",zoom,n,"tiles",round(tot/1e6,2),"MB"); sys.stdout.flush()
-core=build("core",12,3614,3617,1596,1600,13)
-core=core.filter(ImageFilter.UnsharpMask(radius=1.2,percent=45,threshold=2))
-cut(core,13,3614*2,1596*2,13,13); cut(core,13,3614*2,1596*2,13,12)
-ctx=build("ctx",10,903,904,399,400,11,decim=None)
-cut(ctx,11,903*2,399*2,11,11); cut(ctx,11,903*2,399*2,11,10)
-core.resize((core.width//5,core.height//5),Image.LANCZOS).save("data/core_preview.jpg",quality=88)
-ctx.resize((ctx.width//2,ctx.height//2),Image.LANCZOS).save("data/ctx_preview.jpg",quality=88)
-print("ALL DONE")
+def main():
+    core=build("core",12,3614,3617,1596,1600,13)
+    core=core.filter(ImageFilter.UnsharpMask(radius=1.2,percent=45,threshold=2))
+    cut(core,13,3614*2,1596*2,13,13); cut(core,13,3614*2,1596*2,13,12)
+    ctx=build("ctx",10,903,904,399,400,11,decim=None)
+    cut(ctx,11,903*2,399*2,11,11); cut(ctx,11,903*2,399*2,11,10)
+    core.resize((core.width//5,core.height//5),Image.LANCZOS).save("data/core_preview.jpg",quality=88)
+    ctx.resize((ctx.width//2,ctx.height//2),Image.LANCZOS).save("data/ctx_preview.jpg",quality=88)
+    print("ALL DONE")
+if __name__=="__main__": main()

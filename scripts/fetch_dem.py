@@ -26,7 +26,8 @@ def mosaic(z,x0,x1,y0,y1,out):
             if h is not None: M[(y-y0)*256:(y-y0+1)*256,(x-x0)*256:(x-x0+1)*256]=h
     print(out, M.shape, "nan%%=%.2f"%(100*np.isnan(M).mean()), "min/max", np.nanmin(M), np.nanmax(M)); sys.stdout.flush()
     np.save(out,M)
-# core: z12 tiles x 3614..3617, y 1596..1600  -> z14 tiles
-mosaic(14, 3614*4, 3617*4+3, 1596*4, 1600*4+3, "data/dem_core_z14.npy")
-# context: z10 tiles x 903..904, y 399..400 -> z12 tiles
-mosaic(12, 903*4, 904*4+3, 399*4, 400*4+3, "data/dem_ctx_z12.npy")
+if __name__=="__main__":
+    # core: z12 tiles x 3614..3617, y 1596..1600  -> z14 tiles
+    mosaic(14, 3614*4, 3617*4+3, 1596*4, 1600*4+3, "data/dem_core_z14.npy")
+    # context: z10 tiles x 903..904, y 399..400 -> z12 tiles
+    mosaic(12, 903*4, 904*4+3, 399*4, 400*4+3, "data/dem_ctx_z12.npy")
