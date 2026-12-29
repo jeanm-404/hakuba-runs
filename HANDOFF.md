@@ -38,7 +38,7 @@ files, published as a private Claude artifact and as a public GitHub Pages site.
   `{kind:'area',name,c,cat,at}` (flat lists on purpose). Pending writes are queued in `ops`/`mops`.
   Pictures live in IndexedDB `hakuba-runs` (`th`: 132 px thumbnail, `im`: 1000 px copy); only the thumbnail (about 5 KB) goes to the private store.
 
-## Shared photos (built, not switched on yet)
+## Shared photos
 
 - Only photos can be shared. A photo stays on the device until its owner taps Share; then the 1000 px copy, the thumbnail, the name, the time
   and the exact position are public to anyone with the link. The original file is never sent.
@@ -47,7 +47,10 @@ files, published as a private Claude artifact and as a public GitHub Pages site.
   Put your own account id in `private.admins` to be able to delete any photo.
 - `data/share.json` holds `{"url":"https://<project>.supabase.co","key":"<publishable key>"}`, both public. `build_index.py` writes them into the
   page. Without the file the Share buttons are not shown and nothing is contacted. The Claude artifact never shares (its page may not reach other hosts).
-- `scripts/t_share.py` tests it against a stand-in server.
+- `scripts/t_share.py` tests the page against a stand-in server; `scripts/t_rules.py` tries the real project's rules with two throwaway
+  accounts and removes what it made (needs `SSL_CERT_FILE=/etc/ssl/cert.pem` with python.org Python on a Mac).
+- Free plan: 1 GB of pictures and 5 GB of traffic a month, and the project pauses after about a week without use. The map still loads then,
+  without the shared photos; restore the project in the Supabase dashboard. At most 3,000 photos.
 
 ## Files in `site/` and the limits that shaped them
 

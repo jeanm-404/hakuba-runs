@@ -648,7 +648,7 @@ function clean(v){                             // a stored place or run, checked
 }
 const stored=(id,it)=>it.c?{...it,c:it.c.flat()}:it.kind==='photo'&&thumbs.has(id)?{...it,th:thumbs.get(id)}:it;   // the store takes flat lists; a photo pin brings its small thumbnail
 /* Pictures are too big for localStorage. IndexedDB keeps a thumbnail and a 1000 px copy of each photo on this device; the photo's own file is only read. */
-const SHARE=window.claude?null:(u=>u?{url:u,key:''}:null)('');   // the Supabase project for shared photos; none inside Claude, where the page may not reach other sites
+const SHARE=window.claude?null:(u=>u?{url:u,key:'sb_publishable_TfHVzFmsJytPCsn1OJzPbA_qEpRUFWU'}:null)('https://xhyvpushwgmxzexdxnze.supabase.co');   // the Supabase project for shared photos; none inside Claude, where the page may not reach other sites
 const pub=new Map();                           // photos people shared, by id
 const thumbs=new Map(),held=new Map();         // held: copies this device would not store, good until the page closes
 const idb=new Promise((res,rej)=>{const q=indexedDB.open('hakuba-runs',1);q.onupgradeneeded=()=>{q.result.createObjectStore('th');q.result.createObjectStore('im');};q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});

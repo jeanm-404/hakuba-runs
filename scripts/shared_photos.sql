@@ -17,6 +17,7 @@ create table if not exists public.photos (
 -- who may remove anything: add your own browser's user id by hand
 create schema if not exists private;
 create table if not exists private.admins (uid uuid primary key);
+alter table private.admins enable row level security;
 create or replace function public.is_boss() returns boolean language sql stable security definer set search_path = '' as
   $$ select exists (select 1 from private.admins where uid = (select auth.uid())) $$;
 revoke execute on function public.is_boss() from public, anon;

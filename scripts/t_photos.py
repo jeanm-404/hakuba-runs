@@ -36,7 +36,10 @@ async def photos(s,settle,OUT):
         f,heic=make(d); ctx,pg=await s.page(390,760,True)
         await pg.screenshot(path=f"{OUT}/p_tools.png")
         async with pg.expect_file_chooser() as fc: await pg.click("#tPhoto")                  # the button itself opens the picker
-        ch=await fc.value; assert ch.is_multiple(); await ch.set_files(f("happo.jpg")); await pg.wait_for_selector("#detail:not([hidden])",timeout=20000); await pg.wait_for_timeout(2200); await settle(pg)
+        ch=await fc.value; assert ch.is_multiple(); sent=[]; pg.on("request",lambda r: sent.append(r.method+" "+r.url) if ".supabase.co" in r.url and r.method!="GET" else None); await ch.set_files(f("happo.jpg")); await pg.wait_for_selector("#detail:not([hidden]),#nRow:not([hidden])",timeout=20000)
+        if await pg.is_visible("#nShare"):                                                   # sharing is switched on: the choice comes first
+            say("offer:",await pg.inner_text("#nHint"),"|",await pg.inner_text("#nDone"),"/",await pg.inner_text("#nShare")); assert "anyone with the link" in await pg.inner_text("#nHint"); await pg.click("#nDone"); await pg.click("#tSaved"); await pg.click('#list .row-main[data-kind="own"]')
+        await pg.wait_for_timeout(2200); await settle(pg)
         it=(await pg.evaluate(SAVED))[0]; say("one photo:",json.dumps(it),f"| {off(it):.2f} m from the GPS position"); assert off(it)<.2
         say("  card:",await pg.inner_text("#dMeta"),"|",await pg.input_value("#dInput"),"|",await pg.inner_text("#dTags"),"| picture",await pg.evaluate("()=>{const i=document.getElementById('dPhoto');return [i.hidden,i.naturalWidth,i.naturalHeight,Math.round(i.offsetWidth),Math.round(i.offsetHeight)]}"))
         p=await pg.evaluate(PINS,WHERE); say("  pin:",p); assert p[0]["at"]=="happo" and p[0]["px"]<4 and p[0]["img"]; await pg.screenshot(path=f"{OUT}/p_card.png")
@@ -55,7 +58,7 @@ async def photos(s,settle,OUT):
         up=await pg.evaluate("()=>{const i=document.getElementById('dPhoto');return i.naturalHeight>i.naturalWidth}"); say("portrait photo is upright:",up); assert up; await pg.screenshot(path=f"{OUT}/p_portrait.png")
         await pg.click("#dDelete"); await pg.click("#dDelete"); await pg.wait_for_timeout(400)
         left=await pg.evaluate("()=>new Promise(r=>{const q=indexedDB.open('hakuba-runs',1);q.onsuccess=()=>{const g=q.result.transaction('im').objectStore('im').count();g.onsuccess=()=>r([document.querySelectorAll('.pho').length,g.result])}})"); say("after delete: pins, stored pictures:",left); assert left[0]==len(its)-1
-        await pg.set_input_files("#fPhotos",[f("nogps.jpg")]); await pg.wait_for_selector("#nRow:not([hidden])"); say("photo without GPS:",await pg.inner_text("#nTitle"),"|",await pg.inner_text("#nHint")); await pg.screenshot(path=f"{OUT}/p_nogps.png")
+        await pg.set_input_files("#fPhotos",[f("nogps.jpg")]); await pg.wait_for_selector("#nRow:not([hidden])"); say("photo without GPS:",await pg.inner_text("#nTitle"),"|",await pg.inner_text("#nHint")); say("sent to the shared map without a tap on Share:",sent); assert not sent; await pg.screenshot(path=f"{OUT}/p_nogps.png")
         await ctx.close()
 async def photo_sizes(s,settle,OUT):             # the note, the card and the four-tool bar on wide, in-between and very narrow screens
     say=s.say
