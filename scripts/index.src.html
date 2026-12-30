@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hakuba runs</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Hakuba">
+<meta name="theme-color" content="#f2f0f8">
 <meta name="claude:search" content="A 3D map of the Hakuba Valley ski resorts built on real elevation data, a snow-season satellite image and sharp aerial photos from the valley floor to the main ridge. Tap a run for its altitudes, pitch and elevation profile and save it; tap to pin your own places, draw your own runs and shade in color-coded areas you want to ski, or add photos and see each one pinned where it was taken. A switch changes the ground between snow, no snow and an elevation view with contour lines, and two tints show which way each slope faces and how steep it is. A full-screen mountain map with a floating toolbar and a dark detail card, like a piste map or ski tracker app.">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.6.0/maplibre-gl.min.css">
 <style>
@@ -89,6 +93,16 @@ button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:
 .pho.sel{z-index:2}
 .pho.sel .thumb{border-color:var(--white);box-shadow:0 0 0 3px var(--ink)}
 .adding .poi,.adding .pho{pointer-events:none}
+/* where you are: a round dot, no stem, so it is never taken for a place */
+.me{box-sizing:border-box;width:2.2rem;height:2.2rem;border-radius:50%;background:var(--purple);border:.4rem solid var(--white);box-shadow:0 0 0 1.5px var(--ink),0 2px 10px rgba(0,0,0,.35);pointer-events:none}
+.maplibregl-ctrl-group #tHere{display:grid;place-items:center;color:var(--ink);transition:background .3s,color .3s}
+#tHere svg{width:1.7rem;height:1.7rem;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round}
+#tHere[aria-pressed="true"] svg{fill:var(--purple)}
+.maplibregl-ctrl-group #tHere.follow{background:var(--ink);color:var(--body-bg)}
+#tHere.seek svg{animation:seek 1.2s ease-in-out infinite alternate}
+@keyframes seek{to{opacity:.25}}
+.save{display:flex;align-items:center;gap:.8rem;padding:.7rem 1.4rem .7rem .9rem;border-radius:200rem;font-size:1.3rem;line-height:1.3;white-space:nowrap;color:var(--ink);font-variant-numeric:tabular-nums}
+.save i{width:1.8rem;height:1.8rem;border-radius:50%;background:conic-gradient(var(--purple) var(--got,0%),rgba(29,29,29,.16) 0);-webkit-mask:radial-gradient(closest-side,transparent 60%,#000 64%);mask:radial-gradient(closest-side,transparent 60%,#000 64%)}
 </style>
 <main id="stage" class="z-far">
   <div id="map" role="application" aria-label="3D map of the Hakuba Valley"></div>
@@ -115,6 +129,7 @@ button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:
   </nav>
   </div>
   <div class="ground">
+    <button class="save glass" id="save" hidden><i></i><span role="status"></span></button>
   <div class="legend glass" id="legend" hidden>
     <div>
       <div class="ramp" id="ramp" aria-hidden="true"></div>
@@ -475,7 +490,8 @@ const map=new maplibregl.Map({
       mine:{type:'geojson',data:empty,promoteId:'id'},
       roads:{type:'geojson',data:empty,tolerance:.2},
       area:{type:'geojson',data:empty,promoteId:'id'},
-      draw:{type:'geojson',data:empty}
+      draw:{type:'geojson',data:empty},
+      me:{type:'geojson',data:empty}
     },
     terrain:{source:'dem',exaggeration:1},
     layers:[
@@ -512,6 +528,7 @@ const map=new maplibregl.Map({
       {id:'mine-case',type:'line',source:'mine',layout:round,paint:{'line-color':'#191919','line-width':lineSel([5,9.5,15],[3.4,6.4,10.5])}},
       {id:'mine',type:'line',source:'mine',layout:round,paint:{'line-color':pick('sel','#ffffff','#9680ff'),'line-width':lineSel([3,6.5,11],[2,4,7])}},
       {id:'mine-hit',type:'line',source:'mine',paint:{'line-color':'#000','line-opacity':.001,'line-width':18}},
+      {id:'me',type:'fill',source:'me',paint:{'fill-color':'#9680ff','fill-opacity':.24,'fill-antialias':false}},
       {id:'draw-fill',type:'fill',source:'draw',filter:['==',['geometry-type'],'Polygon'],paint:{'fill-color':'#9680ff','fill-opacity':.36,'fill-antialias':false}},
       {id:'draw-case',type:'line',source:'draw',filter:['==',['geometry-type'],'LineString'],layout:round,paint:{'line-color':'#191919','line-width':6.5}},
       {id:'draw-line',type:'line',source:'draw',filter:['==',['geometry-type'],'LineString'],layout:round,paint:{'line-color':'#9680ff','line-width':4}},
@@ -525,6 +542,8 @@ const fs=(id,st)=>{try{map.setFeatureState({source:'runs',id},st);redrape();}cat
 const fsm=(id,st)=>{for(const source of ['mine','area'])try{map.setFeatureState({source,id},st);}catch(e){}redrape();};
 const focus=on=>{try{map.setPaintProperty('runs','line-opacity',on?pick('sel',1,.34):pick('sel',1,.82));map.setPaintProperty('runs-case','line-opacity',on?pick('sel',.95,.2):pick('sel',.95,.5));}catch(e){}};
 map.addControl(new maplibregl.NavigationControl({showZoom:true,showCompass:false}),'top-right');
+map.addControl({onAdd(){const d=document.createElement('div');d.className='maplibregl-ctrl maplibregl-ctrl-group';
+  d.innerHTML='<button id="tHere" type="button" aria-pressed="false" aria-label="My position" title="My position"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 2L2 7.2l5.200 1.600L8.800 14z"/></svg></button>'.replace('5.200 1.600','5.2 1.6');return d;},onRemove(){}},'top-right');
 map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:[
   'Snow cover: Copernicus Sentinel-2, 19 Jan 2025, recoloured',
   'From the valley floor to the main ridge, the aerial photo (recoloured as winter in the snow view) and the laser-scan terrain: <a href="https://maps.gsi.go.jp/development/ichiran.html">GSI aerial photo and DEM5A</a>, processed',
@@ -1324,6 +1343,78 @@ for(const id of ['runs-hit','mine-hit','area']){
   map.on('mousemove',id,()=>{if(!mode)map.getCanvas().style.cursor='pointer';});
   map.on('mouseleave',id,()=>{map.getCanvas().style.cursor='';});
 }
+
+/* ---------- where you are: read from the phone's GPS, which needs no signal, and never sent anywhere ---------- */
+let watch=0,follow=false,me=null,at=null;
+const paintHere=()=>{const b=$('tHere');b.setAttribute('aria-pressed',!!watch);b.classList.toggle('follow',!!watch&&follow&&!!at);b.classList.toggle('seek',!!watch&&!at);};
+function hereOff(){
+  if(watch)navigator.geolocation.clearWatch(watch);watch=0;follow=false;at=null;
+  if(me){me.remove();me=null;}
+  ready.then(()=>map.getSource('me').setData(empty));paintHere();
+}
+function hereOn(p){
+  const {longitude:x,latitude:y,accuracy:r}=p.coords,first=!at;if(!watch)return;
+  if(x<REACH[0][0]||x>REACH[1][0]||y<REACH[0][1]||y>REACH[1][1]){hereOff();if(!reading&&!mode)showNote('You are outside this map','It covers the Hakuba Valley.');return;}
+  at=[x,y];
+  if(!me){const el=document.createElement('div');el.className='me';el.setAttribute('aria-label','You are here');me=new maplibregl.Marker({element:el,opacityWhenCovered:'.45'}).setLngLat(at).addTo(map);}else me.setLngLat(at);
+  const kx=111320*Math.cos(y*Math.PI/180),ring=[];for(let k=0;k<=48;k++)ring.push([x+Math.cos(k*Math.PI/24)*r/kx,y+Math.sin(k*Math.PI/24)*r/110540]);
+  ready.then(()=>map.getSource('me').setData(r>12&&at?{type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[ring]}}:empty));      // how sure the phone is; under 12 m the dot says enough
+  if(follow){touched=true;fly(first?{center:at,zoom:Math.max(map.getZoom(),14.5)}:{center:at},first?1400:700);}
+  paintHere();
+}
+$('tHere').onclick=()=>{
+  if(watch&&at&&!follow){follow=true;touched=true;fly({center:at},700);return paintHere();}
+  if(watch)return hereOff();
+  if(!navigator.geolocation)return showNote('No position','This browser cannot tell where you are.');
+  follow=true;
+  watch=navigator.geolocation.watchPosition(hereOn,e=>{if(e.code!==1)return;hereOff();showNote('Location is off','Allow it for this map in your phone or browser settings, then try again.');},{enableHighAccuracy:true,maximumAge:4000});      // any other error means the GPS is still looking
+  paintHere();
+};
+map.on('dragstart',()=>{if(follow){follow=false;paintHere();}});
+
+/* ---------- offline: opened from the home screen, the page saves itself and all its tiles on the phone; sw.js then serves them without a signal ---------- */
+async function keep(){
+  const base=new URL('./',location.href).href,box=await caches.open('hakuba-map'),spot=h=>base+'kept/'+h,JSN={headers:{'content-type':'application/json'}};
+  const reg=await navigator.serviceWorker.register('sw.js'),tell=()=>{const w=reg.active||reg.waiting||reg.installing;if(w)w.postMessage('saved');};
+  let want;try{const r=await fetch('offline.json',{cache:'no-store'});if(!r.ok)return;want=await r.json();}catch(e){return;}      // no signal: the map runs on what is saved
+  const now=await box.match(spot('active')),old=now&&await box.match(spot('whole'))?await now.text():'',next=JSON.stringify(Object.fromEntries(Object.entries(want).map(([k,v])=>[k,v[0]])));
+  const have=new Set((await box.keys()).map(q=>q.url)),all=Object.entries(want),todo=all.filter(([,v])=>!have.has(spot(v[0])));
+  if(old===next&&!todo.length)return;
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+  const el=$('save'),say=$('save').lastElementChild,mb=n=>Math.round(n/1e6),sum=l=>l.reduce((t,[,v])=>t+v[1],0),big=sum(todo)>2e6;
+  const total=old?sum(todo):sum(all);let got=total-sum(todo),run=true,fails=0,full=false,lock=null;
+  const show=()=>{el.hidden=!big;el.style.setProperty('--got',got/total*100+'%');el.setAttribute('aria-pressed',!run);
+    say.textContent=(full?'Phone storage is full':!run?'Paused':fails>3?'Waiting for signal':old?'Updating map':'Saving map')+' · '+mb(got)+' of '+mb(total)+' MB';};
+  const awake=()=>{if(run&&navigator.wakeLock&&document.visibilityState==='visible')navigator.wakeLock.request('screen').then(l=>{if(lock)lock.release();lock=l;if(!run)l.release();}).catch(()=>{});};      // iPhones stop loading when the screen goes dark
+  const nap=ms=>new Promise(r=>setTimeout(r,ms));
+  el.onclick=()=>{run=!run;full=false;fails=0;if(run)awake();else if(lock){lock.release();lock=null;}show();};
+  document.addEventListener('visibilitychange',awake);awake();show();
+  todo.sort((a,b)=>/webp$/.test(a[0])-/webp$/.test(b[0]));      // the page itself first, so it opens without a signal even if the pictures are not all there yet
+  let core=todo.filter(([k])=>!/webp$/.test(k)).length;const queue=todo.slice();
+  const use=()=>box.put(spot('active'),new Response(next,JSN)).then(tell);
+  if(!old&&!core)await use();
+  const one=async()=>{
+    for(let f;f=queue.shift();){
+      const [k,[h,n]]=f,far=k.startsWith('https:');
+      for(;;){
+        while(!run)await nap(300);
+        try{
+          const r=await fetch(far?k:k+'?v='+h,{cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(9e4):undefined});if(!r.ok)throw new Error(k+' '+r.status);
+          const b=await r.arrayBuffer();
+          if(!far){const d=[...new Uint8Array(await crypto.subtle.digest('SHA-256',b))].map(v=>v.toString(16).padStart(2,'0')).join('');if(!d.startsWith(h))throw new Error(k+' is not the listed version');}
+          try{await box.put(spot(h),new Response(b,{headers:{'content-type':r.headers.get('content-type')||''}}));}catch(e){full=true;run=false;throw e;}
+          fails=0;got+=n;if(!/webp$/.test(k)&&!--core&&!old)await use();show();break;
+        }catch(e){fails++;show();await nap(Math.min(8000,1000*fails));}
+      }
+    }
+  };
+  await Promise.all([one(),one(),one(),one()]);
+  await use();await box.put(spot('whole'),new Response(''));const ok=new Set([spot('active'),spot('whole'),...all.map(([,v])=>spot(v[0]))]);
+  for(const q of await box.keys())if(!ok.has(q.url))await box.delete(q);
+  run=false;document.removeEventListener('visibilitychange',awake);if(lock)lock.release();
+  el.onclick=()=>{el.hidden=true;};say.textContent='Saved for offline';setTimeout(()=>{el.hidden=true;},5000);
+}
+if((navigator.standalone===true||matchMedia('(display-mode:standalone)').matches)&&'serviceWorker' in navigator&&window.caches&&!window.claude)ready.then(keep).catch(()=>{});
 
 /* ---------- start ---------- */
 function start(saved){

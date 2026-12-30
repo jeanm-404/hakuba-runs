@@ -27,6 +27,10 @@ files, published as a private Claude artifact and as a public GitHub Pages site.
   the map, and tapping the ground then also reads the direction and the angle (`lean`).
 - Slope angle: the same kind of tint in five steps, from 25 to over 45 degrees, measured over about 10 m. Only one of the two tints is on at a time.
   It is measured from the bare ground, without snow, and with coarser elevation outside the laser-scan tiles and from far away.
+- My position (`#tHere`, under the zoom buttons): a purple dot from the phone's GPS, with a circle when it is off by more than 12 m. The map follows
+  it until you drag; a second press goes back to it, a third turns it off. The position is never sent or stored.
+- Offline: opened from the home screen (`navigator.standalone` or `display-mode: standalone`), the page saves all of `site/` on the phone (`keep`)
+  and `sw.js` serves it from there. A normal browser tab saves nothing. See "Offline" below.
 - Tap a resort run: dark card with altitudes, pitch, profile, Save run. Runs are drawn thin until selected.
 - Add place: tap the map, a pin is saved at once and can be renamed or deleted in its card.
 - Draw run: tap points along a line, Save run; altitudes and profile are read from the page's own elevation tiles.
@@ -41,6 +45,15 @@ files, published as a private Claude artifact and as a public GitHub Pages site.
   `{kind:'photo',name,lng,lat,ele,taken,acc,at,th}`, `{kind:'run',name,c:[lng,lat,lng,lat,...],at}` and
   `{kind:'area',name,c,cat,at}` (flat lists on purpose). Pending writes are queued in `ops`/`mops`.
   Pictures live in IndexedDB `hakuba-runs` (`th`: 132 px thumbnail, `im`: 1000 px copy); only the thumbnail (about 5 KB) goes to the private store.
+
+## Offline
+
+- `build_index.py` writes `site/offline.json`: every file with a hash of its content and its size (169 MB in all), plus the two MapLibre files from
+  cdnjs. Run it after changing anything in `site/`, or home screen apps will not notice the change (or will refuse a file that does not match its hash).
+- Files are kept in the cache `hakuba-map` under `kept/<hash>`; `kept/active` says which copy of each path is in use, `kept/whole` that a first save was completed. On each launch with a signal the
+  app compares lists, fetches only what changed, and switches when all of it is there; the new version shows from the next launch.
+- Shared photos are not saved. Home screen apps on iPhone have their own storage: places and areas drawn in Safari do not show up in the app.
+- The position button and the saving are tested by `scripts/t_offline.py` in Chrome only, not on a real iPhone.
 
 ## Shared photos
 

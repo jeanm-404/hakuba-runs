@@ -1,4 +1,4 @@
-# Browser tests. python3 scripts/t_all.py runs every part side by side; add names to run some: resorts1 resorts2 ground ridge edit photos sizes share area face1 face2 rose dock steep desktop
+# Browser tests. python3 scripts/t_all.py runs every part side by side; add names to run some: resorts1 resorts2 ground ridge edit photos sizes share area face1 face2 rose dock steep offline desktop
 import asyncio, io, os, json, math, socket, subprocess, sys, time
 from playwright.async_api import async_playwright
 HOOK="""Object.defineProperty(window,'maplibregl',{configurable:true,set(v){const M=v.Map;v.Map=class extends M{constructor(...a){super(...a);window.__map=this;}};Object.defineProperty(window,'maplibregl',{value:v,writable:true,configurable:true});},get(){return undefined;}});"""
@@ -222,7 +222,8 @@ async def rose(s):
     await pg.click("#tFace"); assert not await pg.is_visible("#legFace"); await ctx.close()
 from t_photos import photos, photo_sizes
 from t_share import shared
-PARTS={"resorts1":lambda s:resorts(s,0),"resorts2":lambda s:resorts(s,1),"ground":ground,"ridge":ridge,"edit":edit,"photos":lambda s:photos(s,settle,OUT),"sizes":lambda s:photo_sizes(s,settle,OUT),"share":lambda s:shared(s,settle,OUT),"area":area,"face1":lambda s:face(s,0),"face2":lambda s:face(s,1),"rose":rose,"dock":dock,"steep":steep,"desktop":desktop}
+from t_offline import offline
+PARTS={"resorts1":lambda s:resorts(s,0),"resorts2":lambda s:resorts(s,1),"ground":ground,"ridge":ridge,"edit":edit,"photos":lambda s:photos(s,settle,OUT),"sizes":lambda s:photo_sizes(s,settle,OUT),"share":lambda s:shared(s,settle,OUT),"area":area,"face1":lambda s:face(s,0),"face2":lambda s:face(s,1),"rose":rose,"dock":dock,"steep":steep,"offline":lambda s:offline(s,settle,OUT,HOOK,GPU),"desktop":desktop}
 async def main():
     names=sys.argv[1:] or list(PARTS); q=socket.socket(); q.bind(("127.0.0.1",0)); port=q.getsockname()[1]; q.close()
     srv=subprocess.Popen([sys.executable,"-I","-m","http.server",str(port),"--bind","127.0.0.1","--directory",SITE],cwd="/tmp",stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1)
