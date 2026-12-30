@@ -31,6 +31,11 @@ files, published as a private Claude artifact and as a public GitHub Pages site.
   it until you drag; a second press goes back to it, a third turns it off. The position is never sent or stored.
 - Offline: opened from the home screen (`navigator.standalone` or `display-mode: standalone`), the page saves all of `site/` on the phone (`keep`)
   and `sw.js` serves it from there. A normal browser tab saves nothing. See "Offline" below.
+- Private layer (`#tTracks`): ski tracks outside the resorts, a test for the owner only. The tiles are encrypted (AES-GCM) in `site/extra/`, made by
+  `node scripts/pack_layer.mjs <tiles> data/tracks/key.txt "<credit>"`. The source tiles, the scripts that made them and the code are in `data/tracks/`,
+  which git ignores: never commit them, and never write the code or the link down in the repository. The page shows the button only on a device that opened a link
+  ending in `#tracks=<code>`, or where that link was pasted after holding the slope angle button for a second (for the home screen app). Home screen
+  apps save `extra/` only when they have the code. Over a slope tint the tracks turn black. To take the layer away, delete `site/extra/` and rebuild.
 - Tap a resort run: dark card with altitudes, pitch, profile, Save run. Runs are drawn thin until selected.
 - Add place: tap the map, a pin is saved at once and can be renamed or deleted in its card.
 - Draw run: tap points along a line, Save run; altitudes and profile are read from the page's own elevation tiles.

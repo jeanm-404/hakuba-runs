@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hakuba runs</title>
 <link rel="manifest" href="manifest.webmanifest">
+<script>if(location.hash.startsWith('#tracks='))document.querySelector('link[rel=manifest]').remove()</script><!-- so a home screen icon made from a private link opens that link -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-title" content="Hakuba">
 <meta name="theme-color" content="#f2f0f8">
@@ -48,6 +51,7 @@ button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:
 .way i,.rose i{border-radius:50%;background:var(--ring);-webkit-mask:radial-gradient(closest-side,transparent 52%,#000 56%);mask:radial-gradient(closest-side,transparent 52%,#000 56%)}
 .way i{width:1.9rem;height:1.9rem}
 .way i.wedge{height:1.6rem;border-radius:0;background:var(--steps);-webkit-mask:none;mask:none;clip-path:polygon(0 100%,100% 0,100% 100%)}
+.way svg{width:2rem;height:2rem;fill:none;stroke:url(#gTracks);stroke-width:2;stroke-linecap:round}
 .legend.steps{width:17rem;padding:1rem 1.2rem .8rem}
 .steps .ramp{background:var(--steps)}
 .steps .ticks span{flex:1}
@@ -58,7 +62,7 @@ button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:
 .rose b{position:absolute;left:50%;top:50%;width:1.4rem;margin:-.7rem;text-align:center;font-size:1.2rem;line-height:1.4rem;font-weight:500;color:var(--ink)}
 .seg button,.way{display:grid;place-items:center;border-radius:200rem;color:var(--txt-gray);transition:background .3s,color .3s}
 .seg button{width:3.8rem;height:3rem}
-.seg button:hover,.way:hover{color:var(--ink);background:var(--white)}
+@media (hover:hover){.seg button:hover,.way:not([aria-pressed="true"]):hover{color:var(--ink);background:var(--white)}}
 .seg svg{width:1.9rem;height:1.9rem;fill:none;stroke:currentColor;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--body-bg)}
 .legend{width:20rem;box-sizing:content-box;padding:1rem 1.2rem;border-radius:1.2rem}
@@ -114,6 +118,7 @@ button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:
   </div>
   <button class="way glass" id="tFace" aria-pressed="false" aria-controls="legFace" aria-label="Slope direction" title="Slope direction"><i></i></button>
   <button class="way glass" id="tSteep" aria-pressed="false" aria-controls="legSteep" aria-label="Slope angle" title="Slope angle"><i class="wedge"></i></button>
+  <button class="way glass" id="tTracks" hidden aria-pressed="false" aria-label="Ski tracks outside the resorts" title="Ski tracks outside the resorts"><svg viewBox="0 0 20 20" aria-hidden="true"><defs><linearGradient id="gTracks" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5a3bff"/><stop offset=".5" stop-color="#ff2d8e"/><stop offset="1" stop-color="#ff9a2e"/></linearGradient></defs><path d="M10.5 1.5C3 5.5 14.5 9 7 18.5M14.5 1.5C7 5.5 18.5 9 11 18.5"/></svg></button>
   <nav class="chips" id="chips" aria-label="Jump to a resort">
     <button class="chip glass" data-area="-1" aria-pressed="true">Whole valley</button>
     <button class="chip glass" data-area="7" aria-pressed="false">Cortina</button>
@@ -444,6 +449,7 @@ async function slopes(kind,z0,x0,y0){              // where there is no tile thi
 maplibregl.addProtocol('hkb',async(params,abort)=>{
   const [kind,key]=params.url.slice(6).split('/'),[z,x,y]=key.split('_').map(Number),out=()=>{throw new Error('outside the mapped area');};
   if(kind==='face'||kind==='steep')return {data:await slopes(kind,z,x,y)};
+  if(kind==='tracks')return {data:await trackTile(z,x,y)};
   if(kind!=='dem'){
     const at=SHEET(kind,z,x,y);
     if(at)return {data:await cut(kind,at,z,x,y)};
@@ -1309,11 +1315,58 @@ const turnRose=()=>{                           // the key turns with the map, so
 function setSlope(k){
   slope=k;
   for(const [id,b,l] of [['face','tFace','legFace'],['steep','tSteep','legSteep']]){$(b).setAttribute('aria-pressed',id===k);$(l).hidden=id!==k;map.setLayoutProperty(id,'visibility',id===k?'visible':'none');}
-  dropProbe();if(k==='face')turnRose();
+  dropProbe();if(k==='face')turnRose();setTracks(tracks);
 }
 $('tFace').onclick=()=>ready.then(()=>setSlope(slope==='face'?'':'face'));
-$('tSteep').onclick=()=>ready.then(()=>setSlope(slope==='steep'?'':'steep'));
+$('tSteep').onclick=()=>longPress?longPress=false:ready.then(()=>setSlope(slope==='steep'?'':'steep'));
 map.on('rotate',()=>{if(slope==='face')turnRose();});
+let tracks=false;
+function setTracks(on){                        // over a slope tint the tracks turn black, because the two would share their colors
+  tracks=on;$('tTracks').setAttribute('aria-pressed',on);if(!map.getLayer('tracks'))return;
+  map.setLayoutProperty('tracks','visibility',on?'visible':'none');
+  map.setPaintProperty('tracks','raster-saturation',slope?-1:0);map.setPaintProperty('tracks','raster-brightness-max',slope?.08:1);
+}
+/* A private layer: other people's ski tracks outside the resorts, encrypted in extra/ (scripts/pack_layer.mjs). A link that ends in #tracks=<code> opens it,
+   or holding the slope angle button and pasting the link; the code then stays on this device. Without it the page never mentions the layer. */
+const EXTRA=new Set('__EXTRA__'.split(' ')),LSX='hakuba-runs.v1.tracks',packs=new Map(),codeIn=t=>(/(?:^|#tracks=)([\w-]{22})\s*$/.exec(t||'')||[])[1]||'';
+let longPress=false,code='',tracksOn=true;
+try{const v=JSON.parse(localStorage.getItem(LSX)||'{}');code=codeIn(v.code);tracksOn=v.on!==false;}catch(e){}
+{const c=codeIn(location.hash);if(c&&c!==code){code=c;tracksOn=true;}}
+const keepCode=()=>{try{if(code)localStorage.setItem(LSX,JSON.stringify({code,on:tracks}));else localStorage.removeItem(LSX);}catch(e){}};
+function pack(name){
+  let p=packs.get(name);
+  if(!p){
+    p=(async()=>{
+      const r=await fetch('extra/'+name+'.bin');if(!r.ok)throw new Error('extra '+name+' '+r.status);
+      const b=await r.arrayBuffer(),raw=Uint8Array.from(atob(code.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+      const d=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(b,0,12)},await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']),new Uint8Array(b,12)),n=new DataView(d).getUint32(0);
+      return {d,from:4+n,...JSON.parse(new TextDecoder().decode(new Uint8Array(d,4,n)))};
+    })();
+    packs.set(name,p);p.catch(()=>packs.delete(name));
+  }
+  return p;
+}
+async function trackTile(z,x,y){
+  const name=z<14?'0':(x>>(z-12))+'_'+(y>>(z-12)),p=EXTRA.has(name)?await pack(name):null,q=p&&p.at[z+'_'+x+'_'+y];
+  return q?p.d.slice(p.from+q[0],p.from+q[0]+q[1]):createImageBitmap(new ImageData(1,1));      // no tile: nobody went there
+}
+async function unlock(){                       // true when the code fits
+  if(!code||!EXTRA.has('0')||!window.crypto||!crypto.subtle)return false;
+  let p;try{p=await pack('0');}catch(e){if(e.name==='OperationError'){code='';keepCode();}return false;}      // a wrong code is forgotten; without a signal it is kept for next time
+  await ready;
+  if(!map.getSource('tracks')){
+    map.addSource('tracks',{type:'raster',tiles:['hkb://tracks/{z}_{x}_{y}'],tileSize:256,minzoom:11,maxzoom:15,bounds:B13,attribution:p.credit});
+    map.addLayer({id:'tracks',type:'raster',source:'tracks',layout:{visibility:'none'},paint:{'raster-fade-duration':200}},map.getStyle().layers.find(l=>/^road/.test(l.id)).id);
+    $('tTracks').onclick=()=>{setTracks(!tracks);keepCode();};
+  }
+  $('tTracks').hidden=false;setTracks(tracksOn);keepCode();return true;
+}
+unlock();
+{
+  let t=0;const b=$('tSteep'),off=()=>clearTimeout(t);
+  b.addEventListener('pointerdown',()=>{longPress=false;off();t=setTimeout(async()=>{longPress=true;const c=codeIn(prompt('Private link'));if(!c)return;const old=code;packs.clear();code=c;tracksOn=true;if(await unlock())save();else code=old;},1000);});
+  for(const e of ['pointerup','pointercancel','pointerleave'])b.addEventListener(e,off);
+}
 async function lean(lng,lat){                  // the slope at one point, in words, measured as widely as the tint is
   const m=slope==='steep'?6:14,dx=m/(111320*Math.cos(lat*Math.PI/180)),dy=m/110540,h=await Promise.all([[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]].map(q=>elevAt(lng+q[0]*dx,lat+q[1]*dy)));
   if(h.some(v=>v==null))return '';
@@ -1376,7 +1429,8 @@ map.on('dragstart',()=>{if(follow){follow=false;paintHere();}});
 async function keep(){
   const base=new URL('./',location.href).href,box=await caches.open('hakuba-map'),spot=h=>base+'kept/'+h,JSN={headers:{'content-type':'application/json'}};
   const reg=await navigator.serviceWorker.register('sw.js'),tell=()=>{const w=reg.active||reg.waiting||reg.installing;if(w)w.postMessage('saved');};
-  let want;try{const r=await fetch('offline.json',{cache:'no-store'});if(!r.ok)return;want=await r.json();}catch(e){return;}      // no signal: the map runs on what is saved
+  let want;try{const r=await fetch('offline.json',{cache:'no-store'});if(!r.ok)return;want=await r.json();}catch(e){return;}
+  if(!code)for(const k of Object.keys(want))if(k.startsWith('extra/'))delete want[k];      // no signal: the map runs on what is saved
   const now=await box.match(spot('active')),old=now&&await box.match(spot('whole'))?await now.text():'',next=JSON.stringify(Object.fromEntries(Object.entries(want).map(([k,v])=>[k,v[0]])));
   const have=new Set((await box.keys()).map(q=>q.url)),all=Object.entries(want),todo=all.filter(([,v])=>!have.has(spot(v[0])));
   if(old===next&&!todo.length)return;
@@ -1414,7 +1468,11 @@ async function keep(){
   run=false;document.removeEventListener('visibilitychange',awake);if(lock)lock.release();
   el.onclick=()=>{el.hidden=true;};say.textContent='Saved for offline';setTimeout(()=>{el.hidden=true;},5000);
 }
-if((navigator.standalone===true||matchMedia('(display-mode:standalone)').matches)&&'serviceWorker' in navigator&&window.caches&&!window.claude)ready.then(keep).catch(()=>{});
+let saving=ready;
+function save(){                               // one at a time: a second call waits for the first
+  if((navigator.standalone===true||matchMedia('(display-mode:standalone)').matches)&&'serviceWorker' in navigator&&window.caches&&!window.claude)saving=saving.then(keep).catch(()=>{});
+}
+save();
 
 /* ---------- start ---------- */
 function start(saved){

@@ -26,7 +26,8 @@ async def offline(s,settle,OUT,HOOK,GPU):
     pill="()=>save.hidden?'':save.innerText"; kept="async()=>(await (await caches.open('hakuba-map')).keys()).length"
     look="()=>[...['hi','fine','rawhi','rawfine','steep','face'].map(k=>[k,Object.values(window.__map.style.sourceCaches[k]._tiles).map(t=>t.state)]).filter(a=>a[1].length).map(a=>a[0]+' '+[...new Set(a[1])].join('/')+' '+a[1].length)]"
     try:
-        n=len(json.load(open(SITE+"/offline.json"))); srv=serve(port,SITE,True); t=time.time(); ctx,pg=await app()
+        n=sum(not f.startswith("extra/") for f in json.load(open(SITE+"/offline.json")));      # the private layer is only for those who have its code
+        srv=serve(port,SITE,True); t=time.time(); ctx,pg=await app()
         await pg.wait_for_function("()=>/ [3-9]\\d of/.test(save.innerText)",timeout=60000,polling=30); srv.kill(); srv.wait(); s.say("cut off at:",await pg.evaluate(pill))
         await pg.wait_for_function("()=>/Waiting/.test(save.innerText)",timeout=30000); s.say("without a server:",await pg.evaluate(pill)); await pg.screenshot(path=f"{OUT}/m_saving.png")
         await ctx.close(); ctx,pg=await app(False); s.say("opened half saved, no server:",await pg.title()); await ctx.close()          # the page itself is saved first
@@ -34,7 +35,7 @@ async def offline(s,settle,OUT,HOOK,GPU):
         await pg.click("#save"); await pg.wait_for_timeout(700); a=await pg.evaluate(pill); await pg.wait_for_timeout(900); b=await pg.evaluate(pill); s.say("paused:",b); assert a==b and "Paused" in b; await pg.click("#save")
         await pg.wait_for_function("()=>/Saved for/.test(save.innerText)",timeout=90000); k=await pg.evaluate(kept); s.say(f"saved after {time.time()-t:.0f} s, files kept:",k,"of",n); assert k==n+2; await ctx.close()
         srv.kill(); srv.wait(); srv=None
-        ctx,pg=await app(False); await pg.wait_for_timeout(4200); assert await pg.evaluate("()=>fetch('offline.json').then(()=>1,()=>0)")==0
+        ctx,pg=await app(False); await pg.wait_for_timeout(4200); assert await pg.evaluate("()=>fetch('offline.json',{cache:'no-store'}).then(()=>1,()=>0)")==0
         await settle(pg); assert await pg.is_hidden("#save") and await pg.is_hidden("#note"); await pg.screenshot(path=f"{OUT}/m_offline_home.png")
         for name,view,tint,z in [("snow","snow","",16.9),("photo","bare","",16.9),("photo steep","bare","#tSteep",14.6),("snow facing","snow","#tFace",12.5)]:
             await pg.click(f'#seg [data-view="{view}"]')

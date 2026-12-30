@@ -1,5 +1,5 @@
-# Browser tests. python3 scripts/t_all.py runs every part side by side; add names to run some: resorts1 resorts2 ground ridge edit photos sizes share area face1 face2 rose dock steep offline desktop
-import asyncio, io, os, json, math, socket, subprocess, sys, time
+# Browser tests. python3 scripts/t_all.py runs every part side by side; add names to run some: resorts1 resorts2 ground ridge edit photos sizes share area face1 face2 rose dock steep offline tracks desktop
+import asyncio, io, os, json, math, socket, subprocess, sys, time, traceback
 from playwright.async_api import async_playwright
 HOOK="""Object.defineProperty(window,'maplibregl',{configurable:true,set(v){const M=v.Map;v.Map=class extends M{constructor(...a){super(...a);window.__map=this;}};Object.defineProperty(window,'maplibregl',{value:v,writable:true,configurable:true});},get(){return undefined;}});"""
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); SITE=os.path.join(ROOT,"site"); OUT=os.path.join(ROOT,"data","t"); os.makedirs(OUT,exist_ok=True)
@@ -14,7 +14,7 @@ RESORTS=[(7,"cortina"),(5,"norikura"),(1,"tsugaike"),(2,"iwatake"),(0,"happo"),(
 GPU=["--use-angle=metal"] if sys.platform=="darwin" and not os.environ.get("SOFT_GL") else ["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]
 class Part:
     """One browser, its own printout and its own error list."""
-    def __init__(s,pw,port,name): s.pw,s.port,s.name,s.out,s.errs=pw,port,name,[],[]
+    def __init__(s,pw,port,name): s.pw,s.port,s.name,s.out,s.errs=pw,port,name,[],[]; s.loop=asyncio.get_running_loop()
     def say(s,*a): s.out.append(" ".join(str(x) for x in a))
     async def page(s,w,h,touch,init=None,wait=4200):
         ctx=await s.b.new_context(viewport={"width":w,"height":h},device_scale_factor=2,has_touch=touch,is_mobile=touch); await ctx.add_init_script(HOOK)
@@ -25,11 +25,11 @@ class Part:
         pg.on("pageerror",lambda e: s.errs.append("pageerror: "+str(e)[:300])); pg.on("console",lambda m: s.errs.append("console: "+m.text[:200]) if m.type=="error" and "favicon" not in m.text and "404" not in m.text else None)
         await pg.goto(f"http://127.0.0.1:{s.port}/index.html",wait_until="load"); await pg.wait_for_function("()=>window.__map&&window.__map.loaded()",timeout=90000); await pg.wait_for_timeout(wait); return ctx,pg
     async def run(s,fn):
-        t=time.time(); s.b=await s.pw.chromium.launch(channel="chrome",headless=True,**PROXY,args=GPU+["--ignore-gpu-blocklist"]); ok=True
+        t0=time.time(); s.b=await s.pw.chromium.launch(channel="chrome",headless=True,**PROXY,args=GPU+["--ignore-gpu-blocklist"]); ok=True
         try: await fn(s)
-        except Exception as e: ok=False; s.say("FAILED:",repr(e)[:900])
+        except Exception as e: ok=False; t=traceback.extract_tb(e.__traceback__)[1:]; s.say("FAILED:",repr(e)[:900],"at",[f"{os.path.basename(f.filename)}:{f.lineno}" for f in t if "/scripts/" in f.filename])
         finally: await s.b.close()
-        print(f"== {s.name} ({time.time()-t:.0f} s)\n"+"\n".join(s.out)+f"\nerrors: {s.errs[:10]}",flush=True); return ok and not s.errs
+        print(f"== {s.name} ({time.time()-t0:.0f} s)\n"+"\n".join(s.out)+f"\nerrors: {s.errs[:10]}",flush=True); return ok and not s.errs
 async def resorts(s,part):
     print=s.say; ctx,pg=await s.page(390,760,True)
     if part==0: await pg.screenshot(path=f"{OUT}/m_home.png")
@@ -195,8 +195,8 @@ async def dock(s):                                # icon controls and the compas
     for w,h,touch in ((390,760,True),(1280,800,False)):
         ctx,pg=await s.page(w,h,touch); cam="()=>[window.__map.getBearing(),window.__map.getPitch()].map(v=>Math.round(v*10)/10)"
         a=await pg.evaluate('''()=>{const R=q=>document.querySelector(q).getBoundingClientRect(),vis=e=>[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim());
-          return {arrows:document.querySelectorAll("#spin .arr").length,banner:!!document.querySelector('claude-header'),stageTop:R('#stage').top,row:[R('#seg'),R('#tFace'),R('#tSteep'),R('.chip')].map(r=>[Math.round(r.left),Math.round(r.top+r.height/2)]),names:[...document.querySelectorAll('#seg button,.way,.tool')].map(e=>[e.title,e.getAttribute('aria-label')||e.textContent.trim(),vis(e),Math.min(e.offsetWidth,e.offsetHeight)]),
-          mid:[Math.round(R('#spin').left+R('#spin').width/2),Math.round(R('#tools').left+R('#tools').width/2),innerWidth/2],gap:Math.round(R('#tools').top-R('#spin').bottom)}}'''); print(w,json.dumps(a))
+          return {arrows:document.querySelectorAll("#spin .arr").length,banner:!!document.querySelector('claude-header'),stageTop:R('#stage').top,row:[R('#seg'),R('#tFace'),R('#tSteep'),R('.chip')].map(r=>[Math.round(r.left),Math.round(r.top+r.height/2)]),names:[...document.querySelectorAll('#seg button,.way:not([hidden]),.tool')].map(e=>[e.title,e.getAttribute('aria-label')||e.textContent.trim(),vis(e),Math.min(e.offsetWidth,e.offsetHeight)]),
+          mid:[Math.round(R('#spin').left+R('#spin').width/2),Math.round(R('#tools').left+R('#tools').width/2),innerWidth/2],gap:Math.round(R('#tools').top-R('#spin').bottom)}}'''); print(w,json.dumps(a)); assert not await pg.is_visible("#tTracks")      # other people's tracks stay off the public page
         assert not a["banner"] and not a["arrows"] and a["stageTop"]==0 and a["row"][0][0]<a["row"][1][0]<a["row"][2][0]<a["row"][3][0] and max(abs(q[1]-a["row"][0][1]) for q in a["row"])<=1 and len(a["names"])==10 and all(n[0] and n[1] and not n[2] and n[3]>=30 for n in a["names"]) and max(a["mid"])-min(a["mid"])<=1 and 0<=a["gap"]<16
         b=await pg.evaluate("()=>{const r=spin.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]}"); c0=await pg.evaluate(cam); q0=await pg.evaluate("()=>window.__map.getCenter().toArray()")
         if touch:
@@ -223,7 +223,8 @@ async def rose(s):
 from t_photos import photos, photo_sizes
 from t_share import shared
 from t_offline import offline
-PARTS={"resorts1":lambda s:resorts(s,0),"resorts2":lambda s:resorts(s,1),"ground":ground,"ridge":ridge,"edit":edit,"photos":lambda s:photos(s,settle,OUT),"sizes":lambda s:photo_sizes(s,settle,OUT),"share":lambda s:shared(s,settle,OUT),"area":area,"face1":lambda s:face(s,0),"face2":lambda s:face(s,1),"rose":rose,"dock":dock,"steep":steep,"offline":lambda s:offline(s,settle,OUT,HOOK,GPU),"desktop":desktop}
+from t_tracks import tracks
+PARTS={"resorts1":lambda s:resorts(s,0),"resorts2":lambda s:resorts(s,1),"ground":ground,"ridge":ridge,"edit":edit,"photos":lambda s:photos(s,settle,OUT),"sizes":lambda s:photo_sizes(s,settle,OUT),"share":lambda s:shared(s,settle,OUT),"area":area,"face1":lambda s:face(s,0),"face2":lambda s:face(s,1),"rose":rose,"dock":dock,"steep":steep,"offline":lambda s:offline(s,settle,OUT,HOOK,GPU),"tracks":lambda s:tracks(s,settle,OUT,HOOK,GPU),"desktop":desktop}
 async def main():
     names=sys.argv[1:] or list(PARTS); q=socket.socket(); q.bind(("127.0.0.1",0)); port=q.getsockname()[1]; q.close()
     srv=subprocess.Popen([sys.executable,"-I","-m","http.server",str(port),"--bind","127.0.0.1","--directory",SITE],cwd="/tmp",stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1)
